@@ -28,6 +28,7 @@ from shared.observability.metrics import MetricsStore
 ROOT = Path(__file__).resolve().parents[2]
 SYN = ROOT / "evals" / "fixtures" / "ground_truth"
 PRIVATE = ROOT / "evals" / "private" / "ground_truth"
+UNSEEN = ROOT / "evals" / "private" / "unseen" / "ground_truth"
 
 
 OCR_CACHE = ROOT / "evals" / "private" / "ocr_cache"  # git-ignored; eval-only reuse of billed OCR results
@@ -56,7 +57,7 @@ async def _live_layout_cached(ocr, data: bytes):
     return layout, False
 
 
-def cases(include_private: bool) -> list[tuple[str, Path, dict, bool]]:
+def cases(include_private: bool, include_unseen: bool = False) -> list[tuple[str, Path, dict, bool]]:
     out = []
     for gt in sorted(SYN.glob("*.json")):
         exp = json.loads(gt.read_text(encoding="utf-8"))
@@ -70,6 +71,12 @@ def cases(include_private: bool) -> list[tuple[str, Path, dict, bool]]:
             doc = ROOT / exp["document"]
             if doc.exists():
                 out.append((gt.stem + ".pdf", doc, exp, True))
+    if include_unseen and UNSEEN.exists():
+        for gt in sorted(UNSEEN.glob("*.json")):
+            exp = json.loads(gt.read_text(encoding="utf-8"))
+            doc = ROOT / exp["document"]
+            if doc.exists():
+                out.append((doc.name, doc, exp, True))
     return out
 
 
@@ -91,7 +98,13 @@ async def run(args) -> dict:
         gapp = create_app(GatewaySettings(_env_file=None, METRICS_DIR="var/eval_metrics"))
         gw = GatewayClient("http://gateway", transport=httpx.ASGITransport(app=gapp))
     extractor = Extractor(gw, MetricsStore("eval_extraction", "var/eval_metrics"), strategy=args.strategy)
-    selected = cases(args.private)[: args.limit or None]
+    selected = [c for c in cases(args.private, args.unseen) if c[0].startswith(args.only)][
+        : args.limit or None
+    ]
+    checkpoint = (
+        ROOT / "evals" / "private" / "checkpoints" / f"extraction_{time.strftime('%Y%m%dT%H%M%S')}.jsonl"
+    )
+    checkpoint.parent.mkdir(parents=True, exist_ok=True)
     per_doc, details, modes, latencies = [], [], set(), []
     calls = tokens_in = tokens_out = ocr_calls = 0
     unknown_tokens = False
@@ -111,6 +124,14 @@ async def run(args) -> dict:
         modes.add(mode)
         cmp = compare(exp["expected"], form)
         per_doc.append(cmp)
+        with checkpoint.open("a", encoding="utf-8") as fh:  # survives crashes: paid results are never lost
+            fh.write(
+                json.dumps(
+                    {"case": name, "fields": cmp["fields"], "attempts": report.model_route["attempts"]},
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
         for a in report.model_route["attempts"]:
             calls += 1
             if a["input_tokens"] is None or a["output_tokens"] is None:
@@ -122,6 +143,7 @@ async def run(args) -> dict:
             {
                 "case": name,
                 "private": private,
+                "split": "unseen" if name.startswith("unseen_") else "tuning",
                 "ocr_source": report.ocr["source"],
                 "mode": mode,
                 "outcomes": {
@@ -171,6 +193,10 @@ async def run(args) -> dict:
             "output_tokens": None if unknown_tokens else tokens_out,
         },
         "cases": details,
+        "split_metrics": {
+            split: aggregate([per_doc[i] for i, d in enumerate(details) if d["split"] == split])
+            for split in sorted({d["split"] for d in details})
+        },
         "_per_doc": per_doc,
     }
 
@@ -230,6 +256,8 @@ def write(report: dict, private: bool) -> Path:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--private", action="store_true", help="include local supplied examples (private report)")
+    ap.add_argument("--unseen", action="store_true", help="include the unseen hold-out forms (private)")
+    ap.add_argument("--only", default="", help="only cases whose name starts with this prefix (e.g. unseen_)")
     ap.add_argument("--live", action="store_true")
     ap.add_argument("--confirm-live", action="store_true")
     ap.add_argument("--strategy", default="smart", choices=["smart", "mini_only", "full_only"])

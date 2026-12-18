@@ -1,0 +1,66 @@
+{
+ "source_report": "extraction_live_smart.json",
+ "run_at": "2026-12-18T10:43:24Z",
+ "strategy": "smart",
+ "totals": {
+  "llm_error": 32,
+  "false_fill": 11,
+  "ocr_error": 6
+ },
+ "per_field": {
+  "accidentAddress": {
+   "llm_error": 1
+  },
+  "accidentDescription": {
+   "llm_error": 6
+  },
+  "address.apartment": {
+   "llm_error": 4
+  },
+  "address.city": {
+   "llm_error": 2
+  },
+  "address.entrance": {
+   "false_fill": 2,
+   "llm_error": 1
+  },
+  "address.houseNumber": {
+   "llm_error": 4
+  },
+  "address.postalCode": {
+   "llm_error": 3
+  },
+  "address.street": {
+   "llm_error": 3
+  },
+  "injuredBodyPart": {
+   "llm_error": 2
+  },
+  "jobType": {
+   "ocr_error": 2
+  },
+  "landlinePhone": {
+   "false_fill": 3,
+   "llm_error": 1,
+   "ocr_error": 1
+  },
+  "medicalInstitutionFields.medicalDiagnoses": {
+   "false_fill": 2
+  },
+  "medicalInstitutionFields.natureOfAccident": {
+   "false_fill": 2
+  },
+  "mobilePhone": {
+   "llm_error": 2,
+   "ocr_error": 3
+  },
+  "signature": {
+   "llm_error": 2,
+   "false_fill": 2
+  },
+  "timeOfInjury": {
+   "llm_error": 1
+  }
+ },
+ "method": "OCR error = ground-truth value not present in the cached DI output; otherwise LLM/mapping error"
+}

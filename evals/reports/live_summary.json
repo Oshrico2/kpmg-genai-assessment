@@ -187,6 +187,64 @@
    "en_invalid_then_fixed": "8/8, review reached",
    "chat_calls": 16,
    "escalations": 0
+  },
+  "extraction_smart_unseen3_final": {
+   "run_at": "2026-12-18T11:11:06Z",
+   "prompt_version": "extract_v2",
+   "docs": 3,
+   "split": "unseen hold-out, real form-283 layout, scan-like JPG/image-only PDF, created after tuning",
+   "exact_on_answerable": 1.0,
+   "precision_nonempty": 0.9855,
+   "recall": 1.0,
+   "false_fill_rate": 0.027,
+   "denominators": {
+    "answerable_fields": 68,
+    "predicted_nonempty": 69,
+    "blank_fields": 37
+   },
+   "chat_calls": 4,
+   "input_tokens": 20191,
+   "output_tokens": 1267,
+   "attempt_models": {
+    "unseen_en_full.pdf": [
+     "full"
+    ],
+    "unseen_he_full.jpg": [
+     "full"
+    ],
+    "unseen_he_sparse.jpg": [
+     "mini",
+     "full"
+    ]
+   }
+  },
+  "rag_calibration_live": {
+   "run_at": "2026-12-18T11:08:25Z",
+   "queries_in_scope": 24,
+   "queries_out_of_scope": 12,
+   "hit@1": 0.8333,
+   "hit@4": 0.9167,
+   "in_scope_top_score_range": [
+    0.7915,
+    0.885
+   ],
+   "out_of_scope_top_score_range": [
+    0.6975,
+    0.8381
+   ],
+   "deployed_threshold": 0.765,
+   "embedding_calls": 1,
+   "embedding_input_tokens": 346
+  },
+  "live_ui_smoke": {
+   "chat": "HE single message -> 8/8 fields via tools -> read-only review -> button confirm -> 'fillings' answer 80% citing dentel_services.html (gold)",
+   "off_topic": "flu vaccine -> declined (not in knowledge base), 0 sources",
+   "extraction_upload": "syn_he_full.pdf via Streamlit -> correct names, ID (leading zero), DOB split, health fund",
+   "screenshots": [
+    "docs/screenshots/live_chat_review.png",
+    "docs/screenshots/live_chat_qa.png",
+    "docs/screenshots/live_extraction.png"
+   ]
   }
  },
  "budget": {
@@ -196,6 +254,23 @@
   "ocr_calls": 12,
   "ocr_cap": 14,
   "kb_index_embedding_tokens": 46434,
+  "cost": "unknown (unit prices not verified)"
+ },
+ "round3_budget": {
+  "approved_total_calls": 40,
+  "llm_embedding_calls": 34,
+  "ocr_calls": 4,
+  "total": 38,
+  "lost": "21 chat calls of the final 15-doc run were lost to a report-writing bug (KeyError) after the calls completed; fixed + per-case checkpoints added",
+  "ledger_tokens": {
+   "input": 116930,
+   "output": 8708
+  },
+  "by_model": {
+   "full": 19,
+   "mini": 12,
+   "embeddings": 3
+  },
   "cost": "unknown (unit prices not verified)"
  }
 }

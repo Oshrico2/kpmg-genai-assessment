@@ -15,7 +15,7 @@
 
 | Prompt | File | Purpose |
 |---|---|---|
-| `extract_v1` | `services/extraction/app/prompts/extract_v1.md` | map masked layout references to the exact form |
+| `extract_v2` | `services/extraction/app/prompts/extract_v2.md` | map masked layout references to the exact form, using `near_labels` (v1 kept for comparison) |
 | `collect_user_v1` | `services/chat/app/prompts/collect_user_v1.md` | LLM-managed profile collection with tools |
 | `qa_v1` | `services/chat/app/prompts/qa_v1.md` | grounded Q&A from filtered sources, JSON answer + `source_ids` |
 
@@ -37,6 +37,9 @@ user's language (Hebrew/English). Prompt versions are sent to the Gateway and re
 - **OCR normalization learned from live DI output:** 8-digit words are split into DD/MM/YYYY references; digit-only
   word groups in a segment are joined; Hebrew gershayim/geresh normalized for label matching; single characters and
   short tokens at pre-printed positions count as printed text.
+- **Layout hints (`near_labels`, prompt v2):** each value segment carries the printed label above it (column header,
+  matched by right-edge alignment because RTL field boxes extend left), to its right on the same row and below it.
+  Added after error attribution showed 43/49 live errors were mapping (not OCR) errors.
 - **Evidence rule for literal words:** a literal word inside a value is accepted only if it is visible in the same OCR
   segment as the value's references; copied label text before/after the references is trimmed (warning).
 - **Routing/escalation (measured policy):** dense filled forms (> 15 value segments) start on GPT-4o, sparse forms on
@@ -74,8 +77,8 @@ repeated protocol errors → one escalation (`tool_protocol_error`).
   embedding mode/deployment alias, dimension). Reused if the fingerprint matches. Live = ADA-002 via the Gateway;
   mock = lexical feature hashing (labeled).
 - **Query:** deterministic filter to the **validated** HMO and tier (plus tier-agnostic contact/overview records) →
-  cosine ranking with stable tie-break → top-4 above a threshold (mock 0.10; live 0.74, to be calibrated on the live
-  index). No evidence → the model says the information is not in the knowledge base. Short follow-ups are expanded
+  cosine ranking with stable tie-break → top-4 above a threshold (mock 0.10; live **0.765**, calibrated on 36 labeled
+  queries — ADA-002 in-/out-of-scope scores overlap, so off-topic questions are also handled by the prompt and checks). No evidence → the model says the information is not in the knowledge base. Short follow-ups are expanded
   with the previous question.
 - **Answer validation:** cited ids ⊆ provided sources; every number/percentage in the answer must appear in the cited
   sources; otherwise one escalation, then a deterministic answer quoting the top sources. Citations are displayed with

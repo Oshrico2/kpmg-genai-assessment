@@ -29,6 +29,9 @@ class Segment:
     text: str
     kind: str  # label | value | mixed
     refs: list[str] = field(default_factory=list)
+    near: dict[str, str] = field(
+        default_factory=dict
+    )  # printed labels geometrically adjacent (above/right/below)
 
 
 @dataclass
@@ -56,6 +59,7 @@ class SafeDocument:
                     "box": [round(s.box.x0), round(s.box.y0), round(s.box.x1), round(s.box.y1)],
                     "kind": s.kind,
                     "text": s.text,
+                    **({"near_labels": s.near} if s.near else {}),
                 }
             )
         for cb in self.checkboxes:
@@ -196,6 +200,49 @@ def _attach_checkbox_labels(page_no: int, marks: list[SelectionMark], words: lis
     return out
 
 
+def _overlap(a: Box, b: Box) -> float:
+    return min(a.x1, b.x1) - max(a.x0, b.x0)
+
+
+def _attach_near_labels(segs: list[Segment]) -> None:
+    """For each value/mixed segment, the nearest printed label above (column header), to the right on the same row
+    (RTL row label) and directly below. Pure geometry; label text is template text.
+
+    RTL field boxes: a value starts under its label's right edge and extends LEFT, so "above" matches by right-edge
+    proximity (value.x1 within [label.x0 - 200, label.x1 + 15]) rather than by horizontal overlap."""
+    labels = [s for s in segs if s.kind == "label" and not re.fullmatch(r"[\d\W_]*", s.text)]
+    for s in segs:
+        if s.kind == "label":
+            continue
+        near: dict[str, str] = {}
+        above = [
+            lb
+            for lb in labels
+            if lb.box.y1 <= s.box.y0 + 4
+            and s.box.y0 - lb.box.y1 <= 45
+            and lb.box.x0 - 200 <= s.box.x1 <= lb.box.x1 + 15
+        ]
+        if above:
+            near["above"] = min(
+                above, key=lambda lb: (round((s.box.y0 - lb.box.y1) / 8), abs(lb.box.x1 - s.box.x1))
+            ).text
+        right = [
+            lb
+            for lb in labels
+            if abs(lb.box.cy - s.box.cy) <= 14 and lb.box.x0 >= s.box.x1 - 5 and lb.box.x0 - s.box.x1 <= 450
+        ]
+        if right:
+            near["right"] = min(right, key=lambda lb: lb.box.x0 - s.box.x1).text
+        below = [
+            lb
+            for lb in labels
+            if lb.box.y0 >= s.box.y1 - 4 and lb.box.y0 - s.box.y1 <= 30 and _overlap(lb.box, s.box) > -8
+        ]
+        if below:
+            near["below"] = min(below, key=lambda lb: lb.box.y0 - s.box.y1).text
+        s.near = near
+
+
 def build_safe_document(layout: Layout, refmap: RefMap) -> SafeDocument:
     segments: list[Segment] = []
     checkboxes: list[dict] = []
@@ -216,6 +263,7 @@ def build_safe_document(layout: Layout, refmap: RefMap) -> SafeDocument:
                     max(w.box.y1 for w in group),
                 )
                 page_segments.append(Segment(sid, page.number, box, text, kind, refs))
+        _attach_near_labels(page_segments)
         page_boxes = _attach_checkbox_labels(page.number, page.marks, all_words)
         has_values = any(s.kind != "label" for s in page_segments) or any(c["selected"] for c in page_boxes)
         if has_values or page.number == 1:

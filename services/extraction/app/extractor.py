@@ -24,7 +24,7 @@ from shared.privacy.refs import RefKind, RefMap
 from shared.privacy.vocabulary import get_vocabulary
 
 logger = logging.getLogger("extraction")
-PROMPT_VERSION = "extract_v1"
+PROMPT_VERSION = "extract_v2"
 DENSE_FORM_VALUE_SEGMENTS = 15
 PROMPT = (Path(__file__).parent / "prompts" / f"{PROMPT_VERSION}.md").read_text(encoding="utf-8")
 

@@ -19,7 +19,9 @@ class ChatSettings(BaseSettings):
     rag_top_k: int = Field(default=4, alias="RAG_TOP_K")
     # Cosine thresholds differ by embedding space: mock trigram vectors vs ADA 002 (calibrate with evals).
     rag_threshold_mock: float = Field(default=0.10, alias="RAG_THRESHOLD_MOCK")
-    rag_threshold_live: float = Field(default=0.74, alias="RAG_THRESHOLD_LIVE")
+    rag_threshold_live: float = Field(
+        default=0.765, alias="RAG_THRESHOLD_LIVE"
+    )  # calibrated, see EVALUATION.md
     metrics_dir: str = Field(default="var/metrics", alias="METRICS_DIR")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
     max_body_bytes: int = Field(default=256_000, alias="CHAT_MAX_BODY_BYTES")

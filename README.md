@@ -88,8 +88,9 @@ docker compose up --build         # UI http://localhost:8501 (ports bound to 127
 5. `make run` — the UI banner switches to **LIVE**. There is no silent fallback to mock.
 
 **Measured live results** (owner-approved capped runs, see [docs/EVALUATION.md](docs/EVALUATION.md)): extraction exact
-match on answerable fields 0.85 across 12 documents (0.89 on the synthetic set with GPT-4o), blank form fully empty;
-chat collection 8/8 fields in Hebrew and English; retrieval hit@4 1.0 with zero results outside the user's HMO/tier.
+match on answerable fields 0.85 across 12 documents (prompt v1), **68/68 on 3 unseen hold-out scans** (final
+pipeline), blank form fully empty; chat collection 8/8 fields in Hebrew and English; retrieval hit@4 0.92–1.0 with
+zero results outside the user's HMO/tier; live UI smoke test passed (screenshots in `docs/screenshots/`).
 
 ## Assignment data
 
@@ -101,7 +102,7 @@ names (see the README in each folder). Synthetic, committable equivalents live i
 ## Tests and evaluations
 
 ```bash
-make check        # ruff lint+format check + 133 offline unit/integration tests (no credentials)
+make check        # ruff lint+format check + 134 offline unit/integration tests (no credentials)
 make e2e          # Playwright browser tests against locally started mock services (needs `playwright install chromium`)
 make evals        # offline mock evaluations -> evals/reports/ (+ private reports for the supplied examples)
 python scripts/secret_scan.py --all   # secrets / sensitive-path scan

@@ -17,12 +17,12 @@ Mock evidence is never counted as live model quality.
 | P1-03 | UI uploads PDF/JPG, displays JSON | `frontend/views/extraction.py` | `tests/e2e/test_extraction_browser.py` (PDF + JPG) | pass |
 | P1-04 | Hebrew or English forms | bilingual prompt; values kept in original language | `syn_he_*`, `syn_en_full` PDF/JPG tests; live eval incl. English-filled PDF/JPG | pass |
 | P1-05 | Missing/unextractable → "" | evidence check, `empty_no_evidence`, no defaults | `test_partial_form_leaves_missing_fields_empty`, blank form → 0 refs, false-fill metric | pass |
-| P1-06 | Method to validate accuracy & completeness | runtime validation report + `evals/runners/extraction_eval.py` with ground truth | `docs/EVALUATION.md`, `evals/reports/live_summary.json` | pass (method + live measurement) |
+| P1-06 | Method to validate accuracy & completeness | runtime validation report + `evals/runners/extraction_eval.py` with ground truth; OCR-vs-LLM error attribution; unseen hold-out | `docs/EVALUATION.md`, `evals/reports/live_summary.json` (unseen 68/68) | pass (method + live measurement) |
 | P1-07 | Exact output JSON format | `shared/contracts/extraction.py` (strict, 35 leaves) | `test_canonical_schema_equals_readme_exactly_including_order` | pass |
 | P2-01 | Stateless microservice (FastAPI) | `services/chat` | `test_stateless_across_instances_restart_or_replica`; E2E backend restart | pass |
 | P2-02 | Many concurrent users efficiently | async I/O, pooled clients, semaphores | `test_parallel_users_are_isolated` (15 concurrent), E2E two browsers | pass |
 | P2-03 | Session data & history client-side | JS component `frontend/components/chat_browser` | E2E: no web storage/cookies/URL, reload clears, rerun keeps | pass |
-| P2-04 | Gradio/Streamlit frontend | Streamlit app, 5 views | E2E | pass |
+| P2-04 | Gradio/Streamlit frontend | Streamlit app, 5 views | E2E; live UI smoke test (`docs/screenshots/live_*.png`) | pass |
 | P2-05 | Collection and Q&A phases | `orchestrator.py` phases collect→review→qa | `test_english_collection_review_confirm_and_qa`, E2E | pass |
 | P2-06 | Azure OpenAI Python client | Gateway adapter | live preflight | pass |
 | P2-07 | Separate prompts for collection and Q&A | `collect_user_v1.md`, `qa_v1.md` | prompt versions in requests/reports | pass |
@@ -51,7 +51,7 @@ Mock evidence is never counted as live model quality.
 | 1 | Microservice architecture | 3 FastAPI services + UI, separate Dockerfiles/health, internal-only Gateway; `docs/ARCHITECTURE.md`; restart/replica tests |
 | 2 | Technical proficiency (Azure OpenAI, data processing) | native SDKs, structured outputs, tools, embeddings, DI layout normalization, HTML table parsing; live preflight |
 | 3 | Prompt engineering & LLM use | 3 versioned prompts, reference legend, tool design, routing/escalation, grounding check (`docs/AI_DESIGN.md`) |
-| 4 | Code quality & organization | typed contracts, ruff lint+format, 133 tests + 5 E2E, CI |
+| 4 | Code quality & organization | typed contracts, ruff lint+format, 134 tests + 5 E2E, CI |
 | 5 | User experience | bilingual RTL/LTR UI, review card, source chips, typed localized errors, E2E |
 | 6 | Performance & scalability | async, bounded concurrency, stateless replicas, 15-user parallel test, p50/p95 metrics |
 | 7 | Documentation | README + 10 docs incl. traceability, ADRs, demo guide |
@@ -66,7 +66,7 @@ Mock evidence is never counted as live model quality.
 | E-02 | AI Gateway | `services/ai_gateway` | gateway API tests | pass |
 | E-03 | Smart routing + bounded escalation | `router.py`, extractor/orchestrator signals | live mini/4o/smart comparison → measured policy change | pass |
 | E-04 | Token/usage/cost controls | ledger, caps, usage, unknown-cost handling | budget/retry tests | pass |
-| E-05 | Metadata-filtered semantic RAG | `knowledge/`, `services/chat/app/rag.py` | live ADA-002 index (348 records) + live retrieval eval | pass (threshold calibration pending) |
+| E-05 | Metadata-filtered semantic RAG | `knowledge/`, `services/chat/app/rag.py` | live index + retrieval eval + threshold calibration (`rag_calibration_live.json`) | pass (score overlap documented) |
 | E-06 | Observability | logs, metrics, dashboard | tests + page | pass |
 | E-07 | Tests + native evals | `tests/`, `evals/` | CI | pass |
 | E-08 | Docker Compose + CI | `docker-compose.yml`, `.github/workflows/ci.yml` | CI: lint-test ✅ e2e ✅ docker ✅ | pass |

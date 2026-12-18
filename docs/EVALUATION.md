@@ -104,7 +104,7 @@ pre-printed caret-0 are misread by OCR as 6/8 (flagged `mobile_format_unexpected
 | Retrieval hit@1 / hit@4 | 0.70 / **1.00** (wrong-rank cases still retrieved the right record in the top 4) |
 | Results outside the user's HMO/tier | **0** |
 | In-scope top cosine scores | 0.771 – 0.902 |
-| Off-topic questions with no evidence at threshold 0.74 | 1 of 3 — ADA-002's high baseline similarity; the QA prompt + citation/number checks are the safeguard, threshold calibration pending |
+| Off-topic questions with no evidence at threshold 0.74 | 1 of 3 (first run; threshold since calibrated to 0.765 — see round 3) |
 | Q&A grounded answers (HE + EN fillings question) | ✅ cited the correct in-scope record, contained 80% |
 
 The live chat eval did not capture provider payloads (privacy canary checks run in the mock suites, where the exact
@@ -119,9 +119,75 @@ payload is captured: 0 leaks across 54 calls; sanitizer span recall 1.0 on the s
 | results outside user's HMO/tier | — | 0 |
 | canary leaks in provider payloads | 0 | 0 |
 
+## Round 3 — final validation (owner approval: 40 calls; used 34 model/embedding + 4 OCR = 38)
+
+### Error attribution: OCR vs LLM (`evals/runners/error_analysis.py`)
+For every field error of a live run, the ground-truth value is searched in the cached DI output of that document
+(digits must occur within one OCR line). Not readable → **OCR error**; readable but wrong/missing → **LLM (mapping)
+error**; produced where ground truth is empty → **false fill**.
+
+Live smart run on the 12 tuning documents (prompt `extract_v1`, before layout hints):
+
+| Class | Count | Fields |
+|---|---|---|
+| OCR error | 6 | mobile phone 3, job type 2, landline 1 (typed digit over a pre-printed mark; job word misread) |
+| LLM mapping error | 32 | address row 17 (street/house/entrance/apartment/city/postal), accident description 6, body part 2, phones 3, signature 2, time 1, accident address 1 |
+| False fill | 11 | landline 3, section-5 medical fields 4, signature 2, entrance 2 |
+
+→ 43 of 49 errors were mapping errors, so the fix targeted layout understanding, not OCR or model size:
+**`extract_v2`** adds geometric `near_labels` to every value segment — the printed label *above* (column header,
+matched by right-edge alignment because RTL field boxes extend left), to the *right* on the same row (row label),
+and *below* — plus explicit rules for signature vs applicant name and the section-5 medical fields.
+(`evals/reports/error_analysis_live_tuning12_promptv1_aggregate.json`)
+
+### Overfitting check — unseen hold-out forms (live, final pipeline)
+3 forms created **after** all tuning, on the real form-283 layout, rendered as scan-like images (JPG and an image-only
+PDF, no text layer), with an applicant-name distractor on the "שם המבקש" line. Never used for tuning.
+
+| Docs | Exact on answerable | Precision | Recall | False-fill | Chat calls | Routing observed |
+|---|---|---|---|---|---|---|
+| 3 unseen (HE full JPG, EN full PDF, HE sparse JPG) | **1.000 (68/68)** | 0.986 | 1.000 | 2.7% (1/37: signature on the EN form) | 4 | dense HE/EN → GPT-4o, 1 call each; sparse → mini, 1 escalation (untraceable job-type value) → GPT-4o |
+
+Caveat: the synthetic values are typed in a clean font; real handwriting is harder. No OCR errors occurred on these.
+
+### Final routing re-test — status
+The planned final re-run on all 15 documents completed its 21 model calls but **crashed while writing the report**
+(a missing field in the eval runner — a patch that had silently not applied). The OCR was cached; the model outputs
+were lost. Fixed, verified offline, and the runner now checkpoints every case. Within the remaining budget only the
+unseen subset was re-run (above). **The 12-document tuning set has not been re-measured with `extract_v2` + the final
+routing**; its latest live numbers (0.847 smart) are from `extract_v1`. A re-run needs ≈ 17–21 calls (OCR cached).
+
+### Retrieval threshold calibration (`evals/runners/rag_calibration.py`, 1 batched embedding call)
+24 in-scope HE/EN questions with expected record ids + 12 out-of-scope (incl. hard negatives: cataract surgery,
+IVF, flu vaccine, physiotherapy, MRI).
+
+| Metric | Value |
+|---|---|
+| in-scope hit@1 / hit@4 | 0.833 / 0.917 (misses: Hebrew acupuncture question; dental implant question) |
+| in-scope top cosine | 0.792 – 0.885 (and 0.771 in the earlier chat eval) |
+| out-of-scope top cosine | 0.698 – 0.838 |
+| finding | the distributions **overlap**: no threshold separates them with ADA-002 |
+| deployed `RAG_THRESHOLD_LIVE` | **0.765** = just below the lowest observed in-scope score (34 in-scope queries): keeps every achievable in-scope answer, rejects 4/12 off-topic by threshold |
+| off-topic safeguard | QA prompt + citation/number validation; live check: "flu vaccine" → declined, 0 sources |
+
+### Live UI smoke test (real browser, live Azure)
+- Chat: one Hebrew message with all 8 fields → tool calls filled 8/8 → read-only review (leading zero kept) → button
+  confirmation → "כמה הנחה יש לי על סתימות?" → "יש לך 80% הנחה…" citing `dentel_services.html · סתימות · gold`.
+- Off-topic "האם חיסון שפעת כלול במסלול שלי?" → "not available in the knowledge base", no sources.
+- Extraction page: `syn_he_full.pdf` uploaded → live DI + GPT-4o → correct names, ID with leading zero, DOB split,
+  health fund. Screenshots: `docs/screenshots/live_*.png` (synthetic data only).
+
+### Round-3 usage (Gateway ledger)
+| Model | Calls | | Totals |
+|---|---|---|---|
+| GPT-4o (full) | 19 | input tokens | 116,930 |
+| GPT-4o mini | 12 | output tokens | 8,708 |
+| ADA-002 | 3 | OCR (DI) | 4 |
+| p50 / p95 provider latency | 2.0 s / 3.6 s | cost | unknown (prices not verified) |
+
 ## Software tests
 
-`make check`: 133 offline unit/integration tests. `make e2e`: 5 Playwright browser tests (two isolated users, rerun
+`make check`: 134 offline unit/integration tests. `make e2e`: 5 Playwright browser tests (two isolated users, rerun
 stability, correction/confirm, backend restart mid-conversation, reload clears, HTML escaping, PDF/JPG upload).
 CI runs both plus a Docker Compose build and smoke test.
 

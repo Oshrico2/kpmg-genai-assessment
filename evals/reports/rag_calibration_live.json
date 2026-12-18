@@ -1,0 +1,323 @@
+{
+ "suite": "rag_calibration",
+ "mode": "live",
+ "run_at": "2026-12-18T11:08:25Z",
+ "embedding_calls": 1,
+ "embedding_input_tokens": 346,
+ "index_fingerprint": "1c839df0f53a3279",
+ "n_in_scope": 24,
+ "n_out_of_scope": 12,
+ "in_scope": {
+  "hit@1": 0.8333,
+  "hit@4": 0.9167,
+  "top_score_min": 0.7915,
+  "top_score_max": 0.885
+ },
+ "out_of_scope": {
+  "top_score_min": 0.6975,
+  "top_score_max": 0.8381,
+  "scores": [
+   0.6975,
+   0.7329,
+   0.7436,
+   0.7502,
+   0.7695,
+   0.7824,
+   0.7952,
+   0.799,
+   0.8113,
+   0.8167,
+   0.8372,
+   0.8381
+  ]
+ },
+ "in_scope_scores": [
+  0.7915,
+  0.7923,
+  0.7997,
+  0.8044,
+  0.8083,
+  0.8152,
+  0.8211,
+  0.8212,
+  0.8227,
+  0.8275,
+  0.8349,
+  0.8349,
+  0.8379,
+  0.841,
+  0.8414,
+  0.8422,
+  0.8428,
+  0.8433,
+  0.8647,
+  0.8716,
+  0.8737,
+  0.8746,
+  0.8794,
+  0.885
+ ],
+ "chosen": {
+  "threshold": 0.79,
+  "in_scope_kept": 0.9167,
+  "out_of_scope_rejected": 0.5,
+  "balanced": 0.7083
+ },
+ "rule": "max out-of-scope rejection subject to keeping >= 95% of the achievable in-scope recall",
+ "grid": [
+  {
+   "threshold": 0.7,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.0833,
+   "balanced": 0.5
+  },
+  {
+   "threshold": 0.705,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.0833,
+   "balanced": 0.5
+  },
+  {
+   "threshold": 0.71,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.0833,
+   "balanced": 0.5
+  },
+  {
+   "threshold": 0.715,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.0833,
+   "balanced": 0.5
+  },
+  {
+   "threshold": 0.72,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.0833,
+   "balanced": 0.5
+  },
+  {
+   "threshold": 0.725,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.0833,
+   "balanced": 0.5
+  },
+  {
+   "threshold": 0.73,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.0833,
+   "balanced": 0.5
+  },
+  {
+   "threshold": 0.735,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.1667,
+   "balanced": 0.5417
+  },
+  {
+   "threshold": 0.74,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.1667,
+   "balanced": 0.5417
+  },
+  {
+   "threshold": 0.745,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.25,
+   "balanced": 0.5833
+  },
+  {
+   "threshold": 0.75,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.25,
+   "balanced": 0.5833
+  },
+  {
+   "threshold": 0.755,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.3333,
+   "balanced": 0.625
+  },
+  {
+   "threshold": 0.76,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.3333,
+   "balanced": 0.625
+  },
+  {
+   "threshold": 0.765,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.3333,
+   "balanced": 0.625
+  },
+  {
+   "threshold": 0.77,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.4167,
+   "balanced": 0.6667
+  },
+  {
+   "threshold": 0.775,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.4167,
+   "balanced": 0.6667
+  },
+  {
+   "threshold": 0.78,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.4167,
+   "balanced": 0.6667
+  },
+  {
+   "threshold": 0.785,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.5,
+   "balanced": 0.7083
+  },
+  {
+   "threshold": 0.79,
+   "in_scope_kept": 0.9167,
+   "out_of_scope_rejected": 0.5,
+   "balanced": 0.7083
+  },
+  {
+   "threshold": 0.795,
+   "in_scope_kept": 0.8333,
+   "out_of_scope_rejected": 0.5,
+   "balanced": 0.6667
+  },
+  {
+   "threshold": 0.8,
+   "in_scope_kept": 0.7917,
+   "out_of_scope_rejected": 0.6667,
+   "balanced": 0.7292
+  },
+  {
+   "threshold": 0.805,
+   "in_scope_kept": 0.75,
+   "out_of_scope_rejected": 0.6667,
+   "balanced": 0.7083
+  },
+  {
+   "threshold": 0.81,
+   "in_scope_kept": 0.7083,
+   "out_of_scope_rejected": 0.6667,
+   "balanced": 0.6875
+  },
+  {
+   "threshold": 0.815,
+   "in_scope_kept": 0.7083,
+   "out_of_scope_rejected": 0.75,
+   "balanced": 0.7292
+  },
+  {
+   "threshold": 0.82,
+   "in_scope_kept": 0.6667,
+   "out_of_scope_rejected": 0.8333,
+   "balanced": 0.75
+  },
+  {
+   "threshold": 0.825,
+   "in_scope_kept": 0.5417,
+   "out_of_scope_rejected": 0.8333,
+   "balanced": 0.6875
+  },
+  {
+   "threshold": 0.83,
+   "in_scope_kept": 0.5417,
+   "out_of_scope_rejected": 0.8333,
+   "balanced": 0.6875
+  },
+  {
+   "threshold": 0.835,
+   "in_scope_kept": 0.5,
+   "out_of_scope_rejected": 0.8333,
+   "balanced": 0.6667
+  },
+  {
+   "threshold": 0.84,
+   "in_scope_kept": 0.4583,
+   "out_of_scope_rejected": 1.0,
+   "balanced": 0.7292
+  },
+  {
+   "threshold": 0.845,
+   "in_scope_kept": 0.25,
+   "out_of_scope_rejected": 1.0,
+   "balanced": 0.625
+  },
+  {
+   "threshold": 0.85,
+   "in_scope_kept": 0.25,
+   "out_of_scope_rejected": 1.0,
+   "balanced": 0.625
+  },
+  {
+   "threshold": 0.855,
+   "in_scope_kept": 0.25,
+   "out_of_scope_rejected": 1.0,
+   "balanced": 0.625
+  },
+  {
+   "threshold": 0.86,
+   "in_scope_kept": 0.25,
+   "out_of_scope_rejected": 1.0,
+   "balanced": 0.625
+  },
+  {
+   "threshold": 0.865,
+   "in_scope_kept": 0.2083,
+   "out_of_scope_rejected": 1.0,
+   "balanced": 0.6042
+  },
+  {
+   "threshold": 0.87,
+   "in_scope_kept": 0.2083,
+   "out_of_scope_rejected": 1.0,
+   "balanced": 0.6042
+  },
+  {
+   "threshold": 0.875,
+   "in_scope_kept": 0.0833,
+   "out_of_scope_rejected": 1.0,
+   "balanced": 0.5417
+  },
+  {
+   "threshold": 0.88,
+   "in_scope_kept": 0.0417,
+   "out_of_scope_rejected": 1.0,
+   "balanced": 0.5208
+  },
+  {
+   "threshold": 0.885,
+   "in_scope_kept": 0.0417,
+   "out_of_scope_rejected": 1.0,
+   "balanced": 0.5208
+  },
+  {
+   "threshold": 0.89,
+   "in_scope_kept": 0.0,
+   "out_of_scope_rejected": 1.0,
+   "balanced": 0.5
+  },
+  {
+   "threshold": 0.895,
+   "in_scope_kept": 0.0,
+   "out_of_scope_rejected": 1.0,
+   "balanced": 0.5
+  },
+  {
+   "threshold": 0.9,
+   "in_scope_kept": 0.0,
+   "out_of_scope_rejected": 1.0,
+   "balanced": 0.5
+  }
+ ],
+ "misses": [
+  "alternative_services:r1:maccabi:gold",
+  "dentel_services:r4:clalit:silver"
+ ],
+ "achievable_in_scope_kept": 0.9167,
+ "finding": "ADA-002 score distributions overlap (in-scope top 0.79-0.89, out-of-scope up to 0.84): a threshold alone cannot separate them; off-topic handling relies on the QA prompt + citation/number checks",
+ "deployed_threshold": 0.765,
+ "deployed_rationale": "0.765 = just below the lowest in-scope top score observed across both live labeled sets (0.771 in chat_eval, 0.7915 here; 34 in-scope queries). Keeps all achievable in-scope answers; rejects 4/12 off-topic queries by threshold; the rest are handled by the QA prompt and citation/number checks."
+}

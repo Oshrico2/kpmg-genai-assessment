@@ -31,8 +31,15 @@ ZIP `Home-Assignment-GenAI-KPMG-caf77ef…zip` (project root, git-ignored); read
 - Blank-form label vocabulary committed (ADR-D) — owner may veto.
 - Docker not installed locally → Compose verified in CI only.
 
+- 2026-12-18 round 3 (approved 40 calls): used 34 model/embedding + 4 OCR. RAG calibration (threshold 0.765), unseen
+  hold-out extraction 68/68, live UI smoke test (chat + off-topic decline + extraction upload). A final 15-doc run's
+  21 calls were lost to a report bug (fixed; per-case checkpoints added) → 12-doc tuning set with prompt v2 not
+  re-measured (needs ≈ 17–21 calls, approval required).
+- Error attribution (prompt v1 run): 6 OCR / 32 mapping / 11 false-fill errors → `near_labels` layout hints (prompt v2).
+
 ## CI
 Latest run before live work: lint-test ✅, e2e ✅, docker ✅ (GitHub Actions).
 
 ## Next (needs a new approval)
-Re-measure the post-comparison changes live; calibrate the RAG threshold on a larger labeled set; live UI smoke.
+Re-run the 12-document tuning set with prompt v2 + final routing (≈ 17–21 calls, OCR cached); full collection
+suite re-run (≈ 35 calls).

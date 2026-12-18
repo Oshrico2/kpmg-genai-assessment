@@ -168,3 +168,14 @@ def test_literal_words_allowed_only_when_visible_in_the_values_own_segment():
     assert data["accidentDescription"] == "נתקלתי על הברך"  # visible connector word kept
     assert data["jobType"] == "גננת" and "trimmed_adjacent_label_text" in rep["jobType"].warnings
     assert data["injuredBodyPart"] == "" and rep["injuredBodyPart"].status is FieldStatus.REJECTED_UNSUPPORTED
+
+
+def test_near_labels_follow_rtl_field_boxes():
+    # labels row: "דירה" (x 430-465) and "יישוב" (x 267-301); value "12" under דירה extends left of the label
+    words = [W("דירה", 430, 400, 465, 412), W("יישוב", 267, 400, 301, 412), W("מיקוד", 101, 400, 139, 412)]
+    vals = [W("12", 408, 422, 432, 434), W("4951234", 77, 422, 146, 434)]
+    layout = Layout(pages=[Page(1, lines=[Line(words), Line(vals)])], source="test")
+    doc = build_safe_document(layout, RefMap())
+    near = {s.text and s.refs[0]: s.near for s in doc.segments if s.refs}
+    above = sorted(v["above"] for v in near.values())
+    assert above == ["דירה", "מיקוד"]

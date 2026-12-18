@@ -1,0 +1,14 @@
+{
+ "source_report": "extraction_live_smart_unseen_final.json",
+ "run_at": "2026-12-18T11:11:06Z",
+ "strategy": "smart",
+ "totals": {
+  "false_fill": 1
+ },
+ "per_field": {
+  "signature": {
+   "false_fill": 1
+  }
+ },
+ "method": "OCR error = ground-truth value not present in the cached DI output; otherwise LLM/mapping error"
+}

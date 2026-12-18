@@ -1,9 +1,9 @@
 {
  "suite": "extraction",
- "run_at": "2026-12-18T10:52:27Z",
+ "run_at": "2026-12-18T11:13:50Z",
  "mode": "mock",
  "strategy": "smart",
- "prompt_version": "extract_v1",
+ "prompt_version": "extract_v2",
  "ocr": "mock (pdf text layer / recorded replay for JPG)",
  "note": "MOCK run: OCR from PDF text layer and a heuristic mapper instead of Azure OpenAI. Demonstrates the evaluation method; it is NOT a measurement of model accuracy. (synthetic subset of a run that also included local supplied examples)",
  "sample_size": 8,
@@ -169,18 +169,19 @@
   }
  },
  "latency_ms": {
-  "p50": 24,
-  "p95": 137
+  "p50": 16,
+  "p95": 143
  },
  "provider": {
   "chat_calls": 12,
-  "input_tokens": 27730,
+  "input_tokens": 32286,
   "output_tokens": 2766
  },
  "cases": [
   {
    "case": "syn_en_full.pdf",
    "private": false,
+   "split": "tuning",
    "ocr_source": "mock:pdf-text-layer",
    "mode": "mock",
    "outcomes": {
@@ -216,6 +217,7 @@
   {
    "case": "syn_en_full.jpg",
    "private": false,
+   "split": "tuning",
    "ocr_source": "mock:replay",
    "mode": "mock",
    "outcomes": {
@@ -251,6 +253,7 @@
   {
    "case": "syn_he_full.pdf",
    "private": false,
+   "split": "tuning",
    "ocr_source": "mock:pdf-text-layer",
    "mode": "mock",
    "outcomes": {
@@ -280,6 +283,7 @@
   {
    "case": "syn_he_full.jpg",
    "private": false,
+   "split": "tuning",
    "ocr_source": "mock:replay",
    "mode": "mock",
    "outcomes": {
@@ -309,6 +313,7 @@
   {
    "case": "syn_he_invalid.pdf",
    "private": false,
+   "split": "tuning",
    "ocr_source": "mock:pdf-text-layer",
    "mode": "mock",
    "outcomes": {
@@ -339,6 +344,7 @@
   {
    "case": "syn_he_invalid.jpg",
    "private": false,
+   "split": "tuning",
    "ocr_source": "mock:replay",
    "mode": "mock",
    "outcomes": {
@@ -369,6 +375,7 @@
   {
    "case": "syn_he_partial.pdf",
    "private": false,
+   "split": "tuning",
    "ocr_source": "mock:pdf-text-layer",
    "mode": "mock",
    "outcomes": {
@@ -392,6 +399,7 @@
   {
    "case": "syn_he_partial.jpg",
    "private": false,
+   "split": "tuning",
    "ocr_source": "mock:replay",
    "mode": "mock",
    "outcomes": {
@@ -412,5 +420,184 @@
    ],
    "errors": []
   }
- ]
+ ],
+ "split_metrics": {
+  "tuning": {
+   "documents": 12,
+   "leaf_comparisons": 420,
+   "counts": {
+    "correct": 190,
+    "false_fill": 3,
+    "wrong_value": 13,
+    "missed": 46,
+    "correct_empty": 168
+   },
+   "denominators": {
+    "answerable_fields": 249,
+    "predicted_nonempty": 206,
+    "blank_fields": 171
+   },
+   "exact_match_on_answerable": 0.7631,
+   "precision_nonempty": 0.9223,
+   "recall_nonempty": 0.7631,
+   "false_fill_rate": 0.0175,
+   "all_leaves_exact": 0.8524,
+   "per_field": {
+    "lastName": {
+     "correct": 11,
+     "correct_empty": 1
+    },
+    "firstName": {
+     "correct": 11,
+     "correct_empty": 1
+    },
+    "idNumber": {
+     "correct": 11,
+     "correct_empty": 1
+    },
+    "gender": {
+     "correct": 11,
+     "correct_empty": 1
+    },
+    "dateOfBirth.day": {
+     "correct": 11,
+     "correct_empty": 1
+    },
+    "dateOfBirth.month": {
+     "correct": 11,
+     "correct_empty": 1
+    },
+    "dateOfBirth.year": {
+     "correct": 11,
+     "correct_empty": 1
+    },
+    "address.street": {
+     "correct": 7,
+     "correct_empty": 5
+    },
+    "address.houseNumber": {
+     "correct": 7,
+     "correct_empty": 5
+    },
+    "address.entrance": {
+     "false_fill": 3,
+     "correct": 4,
+     "correct_empty": 5
+    },
+    "address.apartment": {
+     "wrong_value": 3,
+     "correct": 4,
+     "correct_empty": 5
+    },
+    "address.city": {
+     "wrong_value": 3,
+     "correct": 3,
+     "correct_empty": 5,
+     "missed": 1
+    },
+    "address.postalCode": {
+     "missed": 4,
+     "correct": 3,
+     "correct_empty": 5
+    },
+    "address.poBox": {
+     "correct_empty": 12
+    },
+    "landlinePhone": {
+     "correct_empty": 8,
+     "correct": 4
+    },
+    "mobilePhone": {
+     "correct": 9,
+     "correct_empty": 3
+    },
+    "jobType": {
+     "correct": 4,
+     "missed": 3,
+     "correct_empty": 5
+    },
+    "dateOfInjury.day": {
+     "correct": 6,
+     "correct_empty": 3,
+     "missed": 3
+    },
+    "dateOfInjury.month": {
+     "correct": 6,
+     "correct_empty": 3,
+     "missed": 3
+    },
+    "dateOfInjury.year": {
+     "correct": 6,
+     "correct_empty": 3,
+     "missed": 3
+    },
+    "timeOfInjury": {
+     "wrong_value": 6,
+     "correct_empty": 3,
+     "missed": 3
+    },
+    "accidentLocation": {
+     "correct": 7,
+     "correct_empty": 5
+    },
+    "accidentAddress": {
+     "missed": 3,
+     "correct": 3,
+     "correct_empty": 5,
+     "wrong_value": 1
+    },
+    "accidentDescription": {
+     "missed": 7,
+     "correct_empty": 5
+    },
+    "injuredBodyPart": {
+     "missed": 4,
+     "correct": 3,
+     "correct_empty": 5
+    },
+    "signature": {
+     "missed": 3,
+     "correct": 2,
+     "correct_empty": 7
+    },
+    "formFillingDate.day": {
+     "correct": 4,
+     "correct_empty": 5,
+     "missed": 3
+    },
+    "formFillingDate.month": {
+     "correct": 4,
+     "correct_empty": 5,
+     "missed": 3
+    },
+    "formFillingDate.year": {
+     "correct": 4,
+     "correct_empty": 5,
+     "missed": 3
+    },
+    "formReceiptDateAtClinic.day": {
+     "correct_empty": 7,
+     "correct": 5
+    },
+    "formReceiptDateAtClinic.month": {
+     "correct_empty": 7,
+     "correct": 5
+    },
+    "formReceiptDateAtClinic.year": {
+     "correct_empty": 7,
+     "correct": 5
+    },
+    "medicalInstitutionFields.healthFundMember": {
+     "correct": 8,
+     "correct_empty": 4
+    },
+    "medicalInstitutionFields.natureOfAccident": {
+     "correct_empty": 12
+    },
+    "medicalInstitutionFields.medicalDiagnoses": {
+     "correct_empty": 12
+    }
+   }
+  }
+ }
 }
