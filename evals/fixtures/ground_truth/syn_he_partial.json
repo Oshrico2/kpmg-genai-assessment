@@ -1,0 +1,54 @@
+{
+ "document": "evals/fixtures/forms/syn_he_partial.(pdf|jpg)",
+ "language": "he",
+ "labeled_by": "constructed (synthetic values drawn by the generator)",
+ "expected": {
+  "lastName": "שושני",
+  "firstName": "אביגיל",
+  "idNumber": "202020202",
+  "gender": "נקבה",
+  "dateOfBirth": {
+   "day": "01",
+   "month": "01",
+   "year": "2000"
+  },
+  "address": {
+   "street": "",
+   "houseNumber": "",
+   "entrance": "",
+   "apartment": "",
+   "city": "",
+   "postalCode": "",
+   "poBox": ""
+  },
+  "landlinePhone": "",
+  "mobilePhone": "",
+  "jobType": "",
+  "dateOfInjury": {
+   "day": "",
+   "month": "",
+   "year": ""
+  },
+  "timeOfInjury": "",
+  "accidentLocation": "",
+  "accidentAddress": "",
+  "accidentDescription": "",
+  "injuredBodyPart": "",
+  "signature": "",
+  "formFillingDate": {
+   "day": "",
+   "month": "",
+   "year": ""
+  },
+  "formReceiptDateAtClinic": {
+   "day": "",
+   "month": "",
+   "year": ""
+  },
+  "medicalInstitutionFields": {
+   "healthFundMember": "",
+   "natureOfAccident": "",
+   "medicalDiagnoses": ""
+  }
+ }
+}

@@ -1,0 +1,54 @@
+{
+ "document": "evals/fixtures/forms/syn_he_full.(pdf|jpg)",
+ "language": "he",
+ "labeled_by": "constructed (synthetic values drawn by the generator)",
+ "expected": {
+  "lastName": "ברקוביץ",
+  "firstName": "נועה",
+  "idNumber": "034567891",
+  "gender": "נקבה",
+  "dateOfBirth": {
+   "day": "07",
+   "month": "09",
+   "year": "1988"
+  },
+  "address": {
+   "street": "הנרקיסים",
+   "houseNumber": "4",
+   "entrance": "2",
+   "apartment": "9",
+   "city": "רמת השרון",
+   "postalCode": "4720123",
+   "poBox": ""
+  },
+  "landlinePhone": "039876543",
+  "mobilePhone": "0521234567",
+  "jobType": "גננת",
+  "dateOfInjury": {
+   "day": "03",
+   "month": "03",
+   "year": "2024"
+  },
+  "timeOfInjury": "08:45",
+  "accidentLocation": "במפעל",
+  "accidentAddress": "הזית 3 רעננה",
+  "accidentDescription": "נתקלתי במדרגה ונפלתי על הברך",
+  "injuredBodyPart": "ברך ימין",
+  "signature": "נועה",
+  "formFillingDate": {
+   "day": "05",
+   "month": "03",
+   "year": "2024"
+  },
+  "formReceiptDateAtClinic": {
+   "day": "06",
+   "month": "03",
+   "year": "2024"
+  },
+  "medicalInstitutionFields": {
+   "healthFundMember": "מכבי",
+   "natureOfAccident": "",
+   "medicalDiagnoses": ""
+  }
+ }
+}

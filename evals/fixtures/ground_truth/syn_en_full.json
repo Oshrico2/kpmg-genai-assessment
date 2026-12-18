@@ -1,0 +1,54 @@
+{
+ "document": "evals/fixtures/forms/syn_en_full.(pdf|jpg)",
+ "language": "en",
+ "labeled_by": "constructed (synthetic values drawn by the generator)",
+ "expected": {
+  "lastName": "Abramson",
+  "firstName": "Daniel",
+  "idNumber": "012345674",
+  "gender": "זכר",
+  "dateOfBirth": {
+   "day": "15",
+   "month": "11",
+   "year": "1979"
+  },
+  "address": {
+   "street": "Herzl",
+   "houseNumber": "12",
+   "entrance": "",
+   "apartment": "5",
+   "city": "Haifa",
+   "postalCode": "3303112",
+   "poBox": ""
+  },
+  "landlinePhone": "",
+  "mobilePhone": "0547654321",
+  "jobType": "Electrician",
+  "dateOfInjury": {
+   "day": "21",
+   "month": "06",
+   "year": "2023"
+  },
+  "timeOfInjury": "14:10",
+  "accidentLocation": "אחר",
+  "accidentAddress": "Hanamal 12 Haifa",
+  "accidentDescription": "Fell from a ladder while installing lights",
+  "injuredBodyPart": "Right wrist",
+  "signature": "D. Abramson",
+  "formFillingDate": {
+   "day": "22",
+   "month": "06",
+   "year": "2023"
+  },
+  "formReceiptDateAtClinic": {
+   "day": "",
+   "month": "",
+   "year": ""
+  },
+  "medicalInstitutionFields": {
+   "healthFundMember": "כללית",
+   "natureOfAccident": "",
+   "medicalDiagnoses": ""
+  }
+ }
+}

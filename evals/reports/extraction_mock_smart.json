@@ -1,0 +1,392 @@
+{
+ "suite": "extraction",
+ "run_at": "2026-12-18T10:16:39Z",
+ "mode": "mock",
+ "strategy": "smart",
+ "prompt_version": "extract_v1",
+ "ocr": "mock (pdf text layer / recorded replay for JPG)",
+ "note": "MOCK run: OCR from PDF text layer and a heuristic mapper instead of Azure OpenAI. Demonstrates the evaluation method; it is NOT a measurement of model accuracy.",
+ "sample_size": 8,
+ "metrics": {
+  "documents": 8,
+  "leaf_comparisons": 280,
+  "counts": {
+   "correct": 134,
+   "false_fill": 2,
+   "wrong_value": 12,
+   "missed": 12,
+   "correct_empty": 120
+  },
+  "denominators": {
+   "answerable_fields": 158,
+   "predicted_nonempty": 148,
+   "blank_fields": 122
+  },
+  "exact_match_on_answerable": 0.8481,
+  "precision_nonempty": 0.9054,
+  "recall_nonempty": 0.8481,
+  "false_fill_rate": 0.0164,
+  "all_leaves_exact": 0.9071,
+  "per_field": {
+   "lastName": {
+    "correct": 8
+   },
+   "firstName": {
+    "correct": 8
+   },
+   "idNumber": {
+    "correct": 8
+   },
+   "gender": {
+    "correct": 8
+   },
+   "dateOfBirth.day": {
+    "correct": 8
+   },
+   "dateOfBirth.month": {
+    "correct": 8
+   },
+   "dateOfBirth.year": {
+    "correct": 8
+   },
+   "address.street": {
+    "correct": 4,
+    "correct_empty": 4
+   },
+   "address.houseNumber": {
+    "correct": 4,
+    "correct_empty": 4
+   },
+   "address.entrance": {
+    "false_fill": 2,
+    "correct": 2,
+    "correct_empty": 4
+   },
+   "address.apartment": {
+    "wrong_value": 2,
+    "correct": 2,
+    "correct_empty": 4
+   },
+   "address.city": {
+    "wrong_value": 2,
+    "correct": 2,
+    "correct_empty": 4
+   },
+   "address.postalCode": {
+    "missed": 2,
+    "correct": 2,
+    "correct_empty": 4
+   },
+   "address.poBox": {
+    "correct_empty": 8
+   },
+   "landlinePhone": {
+    "correct_empty": 6,
+    "correct": 2
+   },
+   "mobilePhone": {
+    "correct": 6,
+    "correct_empty": 2
+   },
+   "jobType": {
+    "correct": 2,
+    "missed": 2,
+    "correct_empty": 4
+   },
+   "dateOfInjury.day": {
+    "correct": 6,
+    "correct_empty": 2
+   },
+   "dateOfInjury.month": {
+    "correct": 6,
+    "correct_empty": 2
+   },
+   "dateOfInjury.year": {
+    "correct": 6,
+    "correct_empty": 2
+   },
+   "timeOfInjury": {
+    "wrong_value": 6,
+    "correct_empty": 2
+   },
+   "accidentLocation": {
+    "correct": 4,
+    "correct_empty": 4
+   },
+   "accidentAddress": {
+    "missed": 2,
+    "correct": 2,
+    "correct_empty": 4
+   },
+   "accidentDescription": {
+    "missed": 4,
+    "correct_empty": 4
+   },
+   "injuredBodyPart": {
+    "missed": 2,
+    "correct": 2,
+    "correct_empty": 4
+   },
+   "signature": {
+    "wrong_value": 2,
+    "correct": 2,
+    "correct_empty": 4
+   },
+   "formFillingDate.day": {
+    "correct": 4,
+    "correct_empty": 4
+   },
+   "formFillingDate.month": {
+    "correct": 4,
+    "correct_empty": 4
+   },
+   "formFillingDate.year": {
+    "correct": 4,
+    "correct_empty": 4
+   },
+   "formReceiptDateAtClinic.day": {
+    "correct_empty": 6,
+    "correct": 2
+   },
+   "formReceiptDateAtClinic.month": {
+    "correct_empty": 6,
+    "correct": 2
+   },
+   "formReceiptDateAtClinic.year": {
+    "correct_empty": 6,
+    "correct": 2
+   },
+   "medicalInstitutionFields.healthFundMember": {
+    "correct": 6,
+    "correct_empty": 2
+   },
+   "medicalInstitutionFields.natureOfAccident": {
+    "correct_empty": 8
+   },
+   "medicalInstitutionFields.medicalDiagnoses": {
+    "correct_empty": 8
+   }
+  }
+ },
+ "latency_ms": {
+  "p50": 12,
+  "p95": 24
+ },
+ "provider": {
+  "chat_calls": 8,
+  "input_tokens": 15668,
+  "output_tokens": 1850
+ },
+ "cases": [
+  {
+   "case": "syn_en_full.pdf",
+   "private": false,
+   "ocr_source": "mock:pdf-text-layer",
+   "mode": "mock",
+   "outcomes": {
+    "correct": 19,
+    "missed": 4,
+    "wrong_value": 4,
+    "false_fill": 1,
+    "correct_empty": 7
+   },
+   "rejected_by_evidence_check": 0,
+   "warnings": [
+    "time_format_unexpected"
+   ],
+   "escalation_reason": null,
+   "attempt_models": [
+    "mini"
+   ],
+   "errors": [
+    "address.entrance:false_fill",
+    "address.apartment:wrong_value",
+    "address.city:wrong_value",
+    "address.postalCode:missed",
+    "timeOfInjury:wrong_value",
+    "accidentAddress:missed",
+    "accidentDescription:missed",
+    "injuredBodyPart:missed",
+    "signature:wrong_value"
+   ]
+  },
+  {
+   "case": "syn_en_full.jpg",
+   "private": false,
+   "ocr_source": "mock:replay",
+   "mode": "mock",
+   "outcomes": {
+    "correct": 19,
+    "missed": 4,
+    "wrong_value": 4,
+    "false_fill": 1,
+    "correct_empty": 7
+   },
+   "rejected_by_evidence_check": 0,
+   "warnings": [
+    "time_format_unexpected"
+   ],
+   "escalation_reason": null,
+   "attempt_models": [
+    "mini"
+   ],
+   "errors": [
+    "address.entrance:false_fill",
+    "address.apartment:wrong_value",
+    "address.city:wrong_value",
+    "address.postalCode:missed",
+    "timeOfInjury:wrong_value",
+    "accidentAddress:missed",
+    "accidentDescription:missed",
+    "injuredBodyPart:missed",
+    "signature:wrong_value"
+   ]
+  },
+  {
+   "case": "syn_he_full.pdf",
+   "private": false,
+   "ocr_source": "mock:pdf-text-layer",
+   "mode": "mock",
+   "outcomes": {
+    "correct": 29,
+    "missed": 2,
+    "wrong_value": 1,
+    "false_fill": 0,
+    "correct_empty": 3
+   },
+   "rejected_by_evidence_check": 0,
+   "warnings": [
+    "time_format_unexpected"
+   ],
+   "escalation_reason": null,
+   "attempt_models": [
+    "mini"
+   ],
+   "errors": [
+    "jobType:missed",
+    "timeOfInjury:wrong_value",
+    "accidentDescription:missed"
+   ]
+  },
+  {
+   "case": "syn_he_full.jpg",
+   "private": false,
+   "ocr_source": "mock:replay",
+   "mode": "mock",
+   "outcomes": {
+    "correct": 29,
+    "missed": 2,
+    "wrong_value": 1,
+    "false_fill": 0,
+    "correct_empty": 3
+   },
+   "rejected_by_evidence_check": 0,
+   "warnings": [
+    "time_format_unexpected"
+   ],
+   "escalation_reason": null,
+   "attempt_models": [
+    "mini"
+   ],
+   "errors": [
+    "jobType:missed",
+    "timeOfInjury:wrong_value",
+    "accidentDescription:missed"
+   ]
+  },
+  {
+   "case": "syn_he_invalid.pdf",
+   "private": false,
+   "ocr_source": "mock:pdf-text-layer",
+   "mode": "mock",
+   "outcomes": {
+    "correct": 12,
+    "missed": 0,
+    "wrong_value": 1,
+    "false_fill": 0,
+    "correct_empty": 22
+   },
+   "rejected_by_evidence_check": 0,
+   "warnings": [
+    "id_checksum_failed",
+    "invalid_date",
+    "mobile_format_unexpected",
+    "time_format_unexpected"
+   ],
+   "escalation_reason": null,
+   "attempt_models": [
+    "mini"
+   ],
+   "errors": [
+    "timeOfInjury:wrong_value"
+   ]
+  },
+  {
+   "case": "syn_he_invalid.jpg",
+   "private": false,
+   "ocr_source": "mock:replay",
+   "mode": "mock",
+   "outcomes": {
+    "correct": 12,
+    "missed": 0,
+    "wrong_value": 1,
+    "false_fill": 0,
+    "correct_empty": 22
+   },
+   "rejected_by_evidence_check": 0,
+   "warnings": [
+    "id_checksum_failed",
+    "invalid_date",
+    "mobile_format_unexpected",
+    "time_format_unexpected"
+   ],
+   "escalation_reason": null,
+   "attempt_models": [
+    "mini"
+   ],
+   "errors": [
+    "timeOfInjury:wrong_value"
+   ]
+  },
+  {
+   "case": "syn_he_partial.pdf",
+   "private": false,
+   "ocr_source": "mock:pdf-text-layer",
+   "mode": "mock",
+   "outcomes": {
+    "correct": 7,
+    "missed": 0,
+    "wrong_value": 0,
+    "false_fill": 0,
+    "correct_empty": 28
+   },
+   "rejected_by_evidence_check": 0,
+   "warnings": [],
+   "escalation_reason": null,
+   "attempt_models": [
+    "mini"
+   ],
+   "errors": []
+  },
+  {
+   "case": "syn_he_partial.jpg",
+   "private": false,
+   "ocr_source": "mock:replay",
+   "mode": "mock",
+   "outcomes": {
+    "correct": 7,
+    "missed": 0,
+    "wrong_value": 0,
+    "false_fill": 0,
+    "correct_empty": 28
+   },
+   "rejected_by_evidence_check": 0,
+   "warnings": [],
+   "escalation_reason": null,
+   "attempt_models": [
+    "mini"
+   ],
+   "errors": []
+  }
+ ]
+}

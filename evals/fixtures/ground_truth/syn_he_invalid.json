@@ -1,0 +1,54 @@
+{
+ "document": "evals/fixtures/forms/syn_he_invalid.(pdf|jpg)",
+ "language": "he",
+ "labeled_by": "constructed (synthetic values drawn by the generator)",
+ "expected": {
+  "lastName": "מזרחי",
+  "firstName": "איתן",
+  "idNumber": "123456789",
+  "gender": "זכר",
+  "dateOfBirth": {
+   "day": "31",
+   "month": "02",
+   "year": "1990"
+  },
+  "address": {
+   "street": "",
+   "houseNumber": "",
+   "entrance": "",
+   "apartment": "",
+   "city": "",
+   "postalCode": "",
+   "poBox": ""
+  },
+  "landlinePhone": "",
+  "mobilePhone": "052123456",
+  "jobType": "",
+  "dateOfInjury": {
+   "day": "10",
+   "month": "10",
+   "year": "2022"
+  },
+  "timeOfInjury": "25:61",
+  "accidentLocation": "",
+  "accidentAddress": "",
+  "accidentDescription": "",
+  "injuredBodyPart": "",
+  "signature": "",
+  "formFillingDate": {
+   "day": "",
+   "month": "",
+   "year": ""
+  },
+  "formReceiptDateAtClinic": {
+   "day": "",
+   "month": "",
+   "year": ""
+  },
+  "medicalInstitutionFields": {
+   "healthFundMember": "מאוחדת",
+   "natureOfAccident": "",
+   "medicalDiagnoses": ""
+  }
+ }
+}
