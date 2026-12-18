@@ -25,7 +25,7 @@ from shared.privacy.vocabulary import get_vocabulary
 
 logger = logging.getLogger("extraction")
 PROMPT_VERSION = "extract_v2"
-DENSE_FORM_VALUE_SEGMENTS = 15
+DENSE_FORM_VALUE_SEGMENTS = -1  # was 15 (dense->4o); measured: mini escalated on 6/6 sparse forms
 PROMPT = (Path(__file__).parent / "prompts" / f"{PROMPT_VERSION}.md").read_text(encoding="utf-8")
 
 
@@ -130,6 +130,9 @@ class Extractor:
         value_segments = sum(1 for s in doc.segments if s.kind != "label")
         # Measured policy (live eval, 12 docs): on densely filled forms mini almost always needed escalation, so smart
         # routing cost mini+4o for 4o quality. Dense forms therefore start on 4o; sparse forms stay on mini.
+        # Second measurement (final live run, 15 docs): every sparse form that started on mini escalated (6/6) and
+        # the GPT-4o attempt was selected each time, so mini added a call and latency without changing the output.
+        # Extraction therefore routes to GPT-4o for all forms; mini remains available via strategy=mini_only.
         complexity = "complex" if value_segments > DENSE_FORM_VALUE_SEGMENTS else "routine"
 
         first = await self._attempt(doc, refmap, RouteHint(complexity=complexity))  # type: ignore[arg-type]

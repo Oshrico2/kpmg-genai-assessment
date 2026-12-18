@@ -6,6 +6,65 @@
 > documents and the supplied assignment examples only. Small samples: read them as evidence of behavior, not as
 > statistically robust accuracy.
 
+## Final results (round 4 — owner-approved 60 calls, all used; 0 new OCR)
+
+Evaluation scripts were first dry-run through their exact live code path against a mock Gateway (cached OCR, no
+billable calls) and persist every case to `evals/private/checkpoints/*.jsonl` as it completes.
+
+### Document extraction — 15 documents, prompt `extract_v2` (layout hints), live Azure DI + Azure OpenAI
+
+| Set | Docs | Exact on answerable | Precision (non-empty) | Recall / completeness | False-fill (false positives) | Missed |
+|---|---|---|---|---|---|---|
+| **All** | 15 | **0.912** (289/317) | 0.889 (289/325) | 0.912 | **3.8%** (8/208) | 0 |
+| Tuning set (8 synthetic + 3 supplied + blank) | 12 | 0.888 (221/249) | 0.863 | 0.888 | 4.1% (7/171) | 0 |
+| Unseen hold-out (created after tuning) | 3 | **1.000** (68/68) | 0.986 | 1.000 | 2.7% (1/37) | 0 |
+| Verification after the date-hint fix (supplied ex1 + ex2, all-4o routing) | 2 | **0.967** (58/60) | 0.951 | 0.967 | 1 (signature) | 0 |
+
+Same 12 tuning documents over the project: 0.46 (first live run) → 0.85 (OCR normalization, v1) → **0.89** (v2 layout
+hints); supplied ex1/ex2 went from 23/30 to **29/30** each after the date-hint fix. The blank form returned all 35
+fields empty in every final run.
+
+**Per-field errors (final 15-doc run) and attribution** — OCR error = ground-truth value not readable in the DI output:
+
+| Field | Wrong | False fill | Attribution | Status |
+|---|---|---|---|---|
+| formFillingDate / formReceiptDateAtClinic (day, month, year) | 16 | – | mapping (both top date boxes got the same column hint) | **fixed** (overlap-ranked hints); verified on ex1/ex2, ex3 not re-run |
+| signature | 2 | 4 | mapping | open — model sometimes copies the applicant name or a mark |
+| mobilePhone / landlinePhone | 4 | – | **OCR** (typed first digit over a pre-printed caret-0 read as 6/8) | open — flagged `mobile_format_unexpected`, never auto-corrected |
+| jobType | 3 | – | 2 OCR, 1 mapping | open |
+| medicalInstitutionFields (natureOfAccident, medicalDiagnoses) | – | 4 | mapping (synthetic HE form) | open |
+| injuredBodyPart / accidentAddress | 3 | – | mapping | open |
+| address row, accident description, names, ID, DOB, checkboxes | 0 | 0 | — | fixed by v2 layout hints (were 23 errors in v1) |
+
+Totals: 22 mapping errors, 6 OCR errors, 8 false fills (`evals/reports/error_analysis_live_final15_promptv2_aggregate.json`).
+
+**Routing performance.** Final run: 9 dense forms → GPT-4o in one call; 6 sparse forms → mini, and **all 6 escalated**
+to GPT-4o, whose attempt was selected every time (mini: 1–5 evidence rejections; GPT-4o: 0). Mini spent 21,241 input /
+1,319 output tokens without changing any output. **Decision:** extraction now routes every form to GPT-4o (one call;
+mini only via `strategy=mini_only`). Verified on ex1/ex2 (1 call each, p50 2.9 s). Chat/Q&A stay on mini: 32 calls,
+**0 escalations**.
+
+**Tokens.** Extraction final run: 21 calls, 85,651 input / 6,782 output tokens (≈ 4.1k input per GPT-4o call), p50
+3.3 s, p95 ≈ 4.3 s (second-highest of 15). Verification: 2 calls, 11,193 / 919.
+
+### Chat — live, GPT-4o mini, ADA-002 index (threshold 0.765)
+
+| Metric | Result |
+|---|---|
+| Collection field accuracy | **0.963** (26/27) |
+| Review reached | 3 of 4 conversations (EN 3-turn ✅, HE out-of-order ✅, age 0 ✅, EN invalid→fixed ❌) |
+| Failure | EN "ID 123456789 (invalid) … sorry, ID 000000018": the corrected ID was not stored, so review was not reached. The same case passed 8/8 in the earlier targeted run → non-deterministic. Hypothesis: two 9-digit references in context (old invalid + new); tool outcomes with invalid fields are now metered as `invalid_value` to diagnose next time |
+| Explicit confirmation enforced (ambiguous "hmm ok maybe" never confirms) | ✅ 3/3 checked |
+| Retrieval hit@1 / hit@4 | 0.70 / **1.00**; results outside the user's HMO/tier: **0** |
+| Off-topic, no evidence at threshold | 1/3 (scores 0.698, 0.784, 0.795) — handled by the QA step: |
+| Q&A grounded answers | HE + EN fillings questions: cited the correct in-scope record, contained 80% ✅ |
+| Q&A off-topic ("flu vaccine") | **declined, 0 sources** ✅ |
+| Usage | collection 28 mini calls (41,705 in / 1,108 out), retrieval 1 batched embedding (142), QA 4 mini + 4 embeddings (4,539 / 119) |
+
+### Round-4 usage
+60/60 calls: GPT-4o 17, GPT-4o mini 38, ADA-002 5; 0 OCR (cached). Tokens: 143,230 input / 8,928 output. Cumulative
+live usage across the project: 261 model/embedding calls + 16 OCR calls. Costs: unknown (prices not verified).
+
 ## How to reproduce
 
 ```bash
@@ -150,7 +209,7 @@ PDF, no text layer), with an applicant-name distractor on the "שם המבקש" 
 
 Caveat: the synthetic values are typed in a clean font; real handwriting is harder. No OCR errors occurred on these.
 
-### Final routing re-test — status
+### Final routing re-test — status (superseded: completed in round 4, see "Final results")
 The planned final re-run on all 15 documents completed its 21 model calls but **crashed while writing the report**
 (a missing field in the eval runner — a patch that had silently not applied). The OCR was cached; the model outputs
 were lost. Fixed, verified offline, and the runner now checkpoints every case. Within the remaining budget only the
@@ -187,7 +246,7 @@ IVF, flu vaccine, physiotherapy, MRI).
 
 ## Software tests
 
-`make check`: 134 offline unit/integration tests. `make e2e`: 5 Playwright browser tests (two isolated users, rerun
+`make check`: 135 offline unit/integration tests. `make e2e`: 5 Playwright browser tests (two isolated users, rerun
 stability, correction/confirm, backend restart mid-conversation, reload clears, HTML escaping, PDF/JPG upload).
 CI runs both plus a Docker Compose build and smoke test.
 

@@ -57,6 +57,15 @@ async def _live_layout_cached(ocr, data: bytes):
     return layout, False
 
 
+def _nearest_rank(sorted_values: list[int], q: float) -> int | None:
+    """Nearest-rank percentile (monotonic: p95 >= p50 for any sample size)."""
+    if not sorted_values:
+        return None
+    import math
+
+    return sorted_values[max(0, math.ceil(q * len(sorted_values)) - 1)]
+
+
 def cases(include_private: bool, include_unseen: bool = False) -> list[tuple[str, Path, dict, bool]]:
     out = []
     for gt in sorted(SYN.glob("*.json")):
@@ -184,8 +193,8 @@ async def run(args) -> dict:
         "sample_size": len(selected),
         "metrics": agg,
         "latency_ms": {
-            "p50": lat[len(lat) // 2] if lat else None,
-            "p95": lat[int(len(lat) * 0.95) - 1] if lat else None,
+            "p50": _nearest_rank(lat, 0.50),
+            "p95": _nearest_rank(lat, 0.95),
         },
         "provider": {
             "chat_calls": calls,

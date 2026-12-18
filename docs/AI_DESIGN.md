@@ -37,13 +37,14 @@ user's language (Hebrew/English). Prompt versions are sent to the Gateway and re
 - **OCR normalization learned from live DI output:** 8-digit words are split into DD/MM/YYYY references; digit-only
   word groups in a segment are joined; Hebrew gershayim/geresh normalized for label matching; single characters and
   short tokens at pre-printed positions count as printed text.
-- **Layout hints (`near_labels`, prompt v2):** each value segment carries the printed label above it (column header,
-  matched by right-edge alignment because RTL field boxes extend left), to its right on the same row and below it.
+- **Layout hints (`near_labels`, prompt v2):** each value segment carries the printed label above it (column header:
+  largest horizontal overlap first — centered boxes such as the two top date boxes — else right-edge alignment because
+  RTL field boxes extend left), to its right on the same row and below it.
   Added after error attribution showed 43/49 live errors were mapping (not OCR) errors.
 - **Evidence rule for literal words:** a literal word inside a value is accepted only if it is visible in the same OCR
   segment as the value's references; copied label text before/after the references is trimmed (warning).
-- **Routing/escalation (measured policy):** dense filled forms (> 15 value segments) start on GPT-4o, sparse forms on
-  mini (live eval: smart cost ≈ mini + 4o for ≈ 4o quality on dense forms). One escalation, only from mini, when the
+- **Routing/escalation (measured policy):** every form goes to GPT-4o in one call. Round 2: smart cost ≈ mini + 4o
+  for ≈ 4o quality on dense forms; round 4: mini escalated on 6/6 sparse forms and the 4o attempt was always selected. One escalation, only from mini, when the
   output fails the schema, a value was rejected by the evidence check, or an anchored field is empty although an
   unused value segment sits where its value normally is. The escalated attempt is preferred unless it has more
   evidence rejections (never "whoever filled more fields"). Comparison runs use `strategy=mini_only|full_only`.
@@ -90,7 +91,7 @@ repeated protocol errors → one escalation (`tool_protocol_error`).
 |---|---|---|
 | `collect_user` | mini | `tool_protocol_error` |
 | `qa` | mini; full if `complexity=complex` (long/multi-question) | `ungrounded_answer` |
-| `extract` | full for dense forms (> 15 value segments), mini otherwise | `schema_invalid`, `evidence_unmapped` (from mini only) |
+| `extract` | **GPT-4o for every form** (measured: mini escalated on 6/6 sparse forms and never changed the output) | `schema_invalid`, `evidence_unmapped` (only when a run starts on mini, e.g. `mini_only`) |
 | embeddings | ADA-002 | none |
 
 No router LLM. Retries: transient only (429/5xx/timeout), jittered exponential, `Retry-After` honored, total deadline.

@@ -1,17 +1,22 @@
 # Limitations and future work
 
-## Live verification status
-- Done (owner-approved, capped): preflight; live ADA-002 index; extraction comparison mini/4o/smart on 12 docs;
-  chat/RAG/QA eval; RAG threshold calibration (36 labeled queries); **unseen hold-out** extraction (3 forms, 68/68);
-  **live UI smoke test** (chat collect→review→confirm→grounded answer, off-topic decline, extraction upload).
-- **Not re-measured live:** the 12-document tuning set with prompt `extract_v2` + final routing (the run's results were
-  lost to a report bug; ≈ 17–21 calls needed). Full 4-case collection suite after the inline-legend fix (only the
-  two failing English cases and one UI conversation were re-run).
-- **Retrieval:** ADA-002 in-scope and off-topic similarity scores overlap (0.79–0.89 vs 0.70–0.84), so the
-  calibrated threshold (0.765) cannot reject all off-topic questions; the prompt and citation/number checks do that
-  (verified live on one example). Hit@4 0.92 on the calibration set (2 misses).
-- Small samples (15 forms, ~6 conversations, 34 retrieval questions). Unseen forms use clean typed "handwriting".
-  Costs unknown (prices not verified).
+## Live verification status (final)
+- Done (owner-approved, capped; 261 model/embedding + 16 OCR calls in total): preflight; live ADA-002 index; mini/4o/
+  smart comparison; error attribution; RAG calibration; unseen hold-out; live UI smoke test; final 15-document
+  extraction eval (0.912 exact on answerable); final chat eval (collection 0.963, hit@4 1.0, off-topic declined).
+- **Not re-measured after the last fixes** (budget used): the date-hint fix and all-4o routing were verified on 2 of the
+  3 supplied forms (29/30 each) — not on supplied ex3 or the 8 synthetic forms; the extraction tuning-set number
+  (0.888) predates them.
+- **Chat collection is not fully reliable:** the "invalid ID then corrected" English case passed once and failed once
+  (corrected ID not stored). Likely cause: two 9-digit references in context; now metered (`invalid_value`) but not
+  fixed. Mitigation in the product: the review step shows the missing field and the user can restate it.
+- **Retrieval:** ADA-002 in-scope and off-topic similarity scores overlap (0.79–0.89 vs 0.70–0.84); the threshold
+  (0.765) keeps all relevant answers, and off-topic questions are declined by the QA prompt + citation checks
+  (verified live on one off-topic question per run, small sample). Hit@1 0.70 (the right record is in the top 4).
+- **Remaining extraction errors:** OCR misreads of digits typed over a pre-printed mark (phones), occasional
+  signature false fills, false fills of section-5 medical fields on one synthetic form, a few body-part/job-type errors.
+- Small samples (15 forms, 5 live conversations per run, 34 retrieval questions); unseen forms use clean typed
+  "handwriting". Temperature 0 does not make Azure outputs fully deterministic. Costs unknown (prices not verified).
 
 ## Known technical limitations
 - **Masking is best-effort.** Names that are frequent words, indirect identifiers and OCR errors are residual risks
@@ -19,9 +24,6 @@
 - **Mock mode** uses a PDF text-layer reader (Hebrew visual-order heuristics), a heuristic field mapper and lexical
   vectors; it is a demo/test adapter only. JPGs in mock mode work only for the committed synthetic fixtures (recorded
   replay).
-- **Remaining live extraction errors (prompt v1 attribution):** mostly mapping errors in the address row and accident
-  description (addressed by `near_labels` in v2, verified only on the unseen set); OCR misreads where a typed digit
-  overlaps a pre-printed mark (flagged, never auto-corrected); occasional signature false fill.
 - **Single-instance budget ledger** and local metrics files; no distributed rate limiting.
 - **No authentication**; profile confirmation is not identity or entitlement proof. The browser holds the user's own
   data in memory only; refresh clears it.

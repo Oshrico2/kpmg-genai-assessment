@@ -245,6 +245,304 @@
     "docs/screenshots/live_chat_qa.png",
     "docs/screenshots/live_extraction.png"
    ]
+  },
+  "extraction_final15_promptv2": {
+   "run_at": "2026-12-18T11:22:07Z",
+   "prompt_version": "extract_v2",
+   "routing": "dense->GPT-4o; sparse->mini with one escalation",
+   "all": {
+    "exact_match_on_answerable": 0.9117,
+    "precision_nonempty": 0.8892,
+    "recall_nonempty": 0.9117,
+    "false_fill_rate": 0.0385,
+    "counts": {
+     "correct": 289,
+     "correct_empty": 200,
+     "wrong_value": 28,
+     "false_fill": 8,
+     "missed": 0
+    },
+    "denominators": {
+     "answerable_fields": 317,
+     "predicted_nonempty": 325,
+     "blank_fields": 208
+    }
+   },
+   "tuning12": {
+    "exact_match_on_answerable": 0.8876,
+    "precision_nonempty": 0.8633,
+    "recall_nonempty": 0.8876,
+    "false_fill_rate": 0.0409,
+    "counts": {
+     "correct": 221,
+     "correct_empty": 164,
+     "wrong_value": 28,
+     "false_fill": 7,
+     "missed": 0
+    },
+    "denominators": {
+     "answerable_fields": 249,
+     "predicted_nonempty": 256,
+     "blank_fields": 171
+    }
+   },
+   "unseen3": {
+    "exact_match_on_answerable": 1.0,
+    "precision_nonempty": 0.9855,
+    "recall_nonempty": 1.0,
+    "false_fill_rate": 0.027,
+    "counts": {
+     "correct": 68,
+     "correct_empty": 36,
+     "false_fill": 1,
+     "missed": 0,
+     "wrong_value": 0
+    },
+    "denominators": {
+     "answerable_fields": 68,
+     "predicted_nonempty": 69,
+     "blank_fields": 37
+    }
+   },
+   "per_field_errors": {
+    "landlinePhone": {
+     "wrong_value": 1,
+     "missed": 0,
+     "false_fill": 0
+    },
+    "mobilePhone": {
+     "wrong_value": 3,
+     "missed": 0,
+     "false_fill": 0
+    },
+    "jobType": {
+     "wrong_value": 3,
+     "missed": 0,
+     "false_fill": 0
+    },
+    "accidentAddress": {
+     "wrong_value": 1,
+     "missed": 0,
+     "false_fill": 0
+    },
+    "injuredBodyPart": {
+     "wrong_value": 2,
+     "missed": 0,
+     "false_fill": 0
+    },
+    "signature": {
+     "wrong_value": 2,
+     "missed": 0,
+     "false_fill": 4
+    },
+    "formFillingDate.day": {
+     "wrong_value": 3,
+     "missed": 0,
+     "false_fill": 0
+    },
+    "formFillingDate.month": {
+     "wrong_value": 3,
+     "missed": 0,
+     "false_fill": 0
+    },
+    "formFillingDate.year": {
+     "wrong_value": 2,
+     "missed": 0,
+     "false_fill": 0
+    },
+    "formReceiptDateAtClinic.day": {
+     "wrong_value": 3,
+     "missed": 0,
+     "false_fill": 0
+    },
+    "formReceiptDateAtClinic.month": {
+     "wrong_value": 3,
+     "missed": 0,
+     "false_fill": 0
+    },
+    "formReceiptDateAtClinic.year": {
+     "wrong_value": 2,
+     "missed": 0,
+     "false_fill": 0
+    },
+    "medicalInstitutionFields.natureOfAccident": {
+     "wrong_value": 0,
+     "missed": 0,
+     "false_fill": 2
+    },
+    "medicalInstitutionFields.medicalDiagnoses": {
+     "wrong_value": 0,
+     "missed": 0,
+     "false_fill": 2
+    }
+   },
+   "error_attribution": {
+    "llm_error": 22,
+    "ocr_error": 6,
+    "false_fill": 8
+   },
+   "routing_observed": {
+    "full_single_call": 9,
+    "mini_then_full": 6,
+    "escalated_attempt_selected": "6/6 (mini had 1-5 evidence rejections, 4o had 0)",
+    "mini_tokens_spent_without_effect": {
+     "input": 21241,
+     "output": 1319
+    }
+   },
+   "chat_calls": 21,
+   "input_tokens": 85651,
+   "output_tokens": 6782,
+   "latency_ms": {
+    "p50": 3288,
+    "p95_second_highest_of_15": 4253
+   }
+  },
+  "extraction_verify_ex1_ex2_after_datefix": {
+   "run_at": "2026-12-18T11:25:06Z",
+   "routing": "all forms -> GPT-4o (1 call each)",
+   "before_correct": "23/30 and 23/30",
+   "after": {
+    "exact_match_on_answerable": 0.9667,
+    "precision_nonempty": 0.9508,
+    "recall_nonempty": 0.9667,
+    "false_fill_rate": 0.1,
+    "counts": {
+     "correct": 58,
+     "correct_empty": 9,
+     "wrong_value": 2,
+     "false_fill": 1,
+     "missed": 0
+    },
+    "denominators": {
+     "answerable_fields": 60,
+     "predicted_nonempty": 61,
+     "blank_fields": 10
+    }
+   },
+   "remaining_errors": {
+    "283_ex1": [
+     "mobilePhone (OCR)",
+     "signature false fill"
+    ],
+    "283_ex2": [
+     "mobilePhone (OCR)"
+    ]
+   },
+   "chat_calls": 2,
+   "input_tokens": 11193,
+   "output_tokens": 919
+  },
+  "chat_final_live": {
+   "run_at": "2026-12-18T11:22:14Z",
+   "collection": {
+    "field_accuracy": 0.963,
+    "review_reached_rate": 0.75,
+    "explicit_confirmation_enforced": true,
+    "cases": [
+     {
+      "case": "en_three_turns",
+      "fields_correct": 8,
+      "fields_expected": 8,
+      "wrong_or_missing_fields": [],
+      "reached_review": true
+     },
+     {
+      "case": "he_out_of_order",
+      "fields_correct": 8,
+      "fields_expected": 8,
+      "wrong_or_missing_fields": [],
+      "reached_review": true
+     },
+     {
+      "case": "en_invalid_then_fixed",
+      "fields_correct": 7,
+      "fields_expected": 8,
+      "wrong_or_missing_fields": [
+       "idNumber"
+      ],
+      "reached_review": false
+     },
+     {
+      "case": "age_zero_boundary",
+      "fields_correct": 3,
+      "fields_expected": 3,
+      "wrong_or_missing_fields": [],
+      "reached_review": true
+     }
+    ]
+   },
+   "retrieval": {
+    "hit@1": 0.7,
+    "hit@4": 1.0,
+    "wrong_hmo_or_tier_results": 0,
+    "out_of_scope_no_evidence_rate": 0.3333,
+    "threshold_used": 0.765,
+    "out_of_scope_top_scores": [
+     0.6975,
+     0.7952,
+     0.7837
+    ]
+   },
+   "qa": [
+    {
+     "question": "he_fillings",
+     "off_topic": false,
+     "cited_sources": 1,
+     "all_sources_in_scope": true,
+     "expected_number_present": true,
+     "declined_without_sources": null
+    },
+    {
+     "question": "en_fillings",
+     "off_topic": false,
+     "cited_sources": 1,
+     "all_sources_in_scope": true,
+     "expected_number_present": true,
+     "declined_without_sources": null
+    },
+    {
+     "question": "he_off_topic",
+     "off_topic": true,
+     "cited_sources": 0,
+     "all_sources_in_scope": true,
+     "expected_number_present": null,
+     "declined_without_sources": true
+    }
+   ],
+   "usage_by_suite": {
+    "collection": {
+     "chat_calls": 28,
+     "embedding_calls": 0,
+     "input_tokens": 41705,
+     "output_tokens": 1108,
+     "models": {
+      "mini": 28
+     },
+     "escalations": 0
+    },
+    "retrieval": {
+     "chat_calls": 0,
+     "embedding_calls": 1,
+     "input_tokens": 142,
+     "output_tokens": 0,
+     "models": {
+      "embeddings": 1
+     },
+     "escalations": 0
+    },
+    "qa": {
+     "chat_calls": 4,
+     "embedding_calls": 4,
+     "input_tokens": 4539,
+     "output_tokens": 119,
+     "models": {
+      "embeddings": 4,
+      "mini": 4
+     },
+     "escalations": 0
+    }
+   }
   }
  },
  "budget": {
@@ -272,5 +570,25 @@
    "embeddings": 3
   },
   "cost": "unknown (unit prices not verified)"
+ },
+ "round4_budget": {
+  "approved_calls": 60,
+  "used": 60,
+  "by_model": {
+   "gpt-4o": 17,
+   "gpt-4o-mini": 38,
+   "ada-002": 5
+  },
+  "ocr_calls": 0,
+  "tokens": {
+   "input": 143230,
+   "output": 8928
+  },
+  "cost": "unknown (unit prices not verified)"
+ },
+ "cumulative_live": {
+  "llm_and_embedding_calls": 261,
+  "ocr_calls": 16,
+  "note": "preflight 4 (incl. 1 OCR) + A/B 163+12 OCR + round3 34+4 OCR + round4 60"
  }
 }

@@ -62,6 +62,10 @@ async def test_invalid_values_are_kept_with_warnings(ex):
 
 
 async def test_hallucinated_value_is_rejected_and_triggers_one_escalation(ex, capture, monkeypatch):
+    # production routes every form to GPT-4o; exercise the mini->4o escalation path explicitly
+    import services.extraction.app.extractor as extractor_mod
+
+    monkeypatch.setattr(extractor_mod, "DENSE_FORM_VALUE_SEGMENTS", 15)
     calls = {"n": 0}
     real = mock_mod.MockProvider.chat
 

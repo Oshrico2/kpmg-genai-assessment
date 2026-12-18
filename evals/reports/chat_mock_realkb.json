@@ -1,9 +1,10 @@
 {
  "suite": "chat",
- "run_at": "2026-12-18T11:13:49Z",
+ "run_at": "2026-12-18T11:25:39Z",
  "mode": "mock",
  "kb": "supplied (local)",
  "note": "MOCK run: deterministic mock LLM and lexical mock embeddings. Shows the method and protocol correctness (state machine, scope filters, privacy), NOT model quality.",
+ "checkpoint": "evals/private/checkpoints/chat_mock_20261218T132539.jsonl",
  "collection": {
   "cases": [
    {
@@ -11,6 +12,7 @@
     "turns": 3,
     "fields_correct": 8,
     "fields_expected": 8,
+    "wrong_or_missing_fields": [],
     "reached_review": true,
     "no_confirm_without_explicit_approval": true,
     "error": null
@@ -20,6 +22,7 @@
     "turns": 3,
     "fields_correct": 8,
     "fields_expected": 8,
+    "wrong_or_missing_fields": [],
     "reached_review": true,
     "no_confirm_without_explicit_approval": true,
     "error": null
@@ -29,6 +32,7 @@
     "turns": 4,
     "fields_correct": 8,
     "fields_expected": 8,
+    "wrong_or_missing_fields": [],
     "reached_review": true,
     "no_confirm_without_explicit_approval": true,
     "error": null
@@ -38,6 +42,7 @@
     "turns": 2,
     "fields_correct": 3,
     "fields_expected": 3,
+    "wrong_or_missing_fields": [],
     "reached_review": true,
     "no_confirm_without_explicit_approval": true,
     "error": null
@@ -120,19 +125,34 @@
    0.0692,
    0.0555
   ],
-  "threshold_used": 0.1
+  "threshold_used": 0.1,
+  "embedding_calls": 1
  },
  "qa": {
   "cases": [
    {
+    "question": "he_fillings",
+    "off_topic": false,
     "cited_sources": 1,
     "all_sources_in_scope": true,
-    "expected_number_present": true
+    "expected_number_present": true,
+    "declined_without_sources": null
    },
    {
+    "question": "en_fillings",
+    "off_topic": false,
     "cited_sources": 1,
     "all_sources_in_scope": true,
-    "expected_number_present": true
+    "expected_number_present": true,
+    "declined_without_sources": null
+   },
+   {
+    "question": "he_off_topic",
+    "off_topic": true,
+    "cited_sources": 1,
+    "all_sources_in_scope": true,
+    "expected_number_present": null,
+    "declined_without_sources": false
    }
   ]
  },
@@ -142,7 +162,40 @@
   "missed_case_ids": [],
   "note": "Recall on a small hand-labeled synthetic set; not a production guarantee.",
   "provider_payload_canary_leaks": 0,
-  "provider_calls_captured": 54
+  "provider_calls_captured": 39
  },
- "duration_s": 0.21
+ "usage_by_suite": {
+  "collection": {
+   "chat_calls": 32,
+   "embedding_calls": 0,
+   "input_tokens": 35296,
+   "output_tokens": 483,
+   "models": {
+    "mini": 32
+   },
+   "escalations": 0
+  },
+  "retrieval": {
+   "chat_calls": 0,
+   "embedding_calls": 1,
+   "input_tokens": 74,
+   "output_tokens": 0,
+   "models": {
+    "embeddings": 1
+   },
+   "escalations": 0
+  },
+  "qa": {
+   "chat_calls": 3,
+   "embedding_calls": 3,
+   "input_tokens": 1977,
+   "output_tokens": 118,
+   "models": {
+    "embeddings": 3,
+    "mini": 3
+   },
+   "escalations": 0
+  }
+ },
+ "duration_s": 0.22
 }

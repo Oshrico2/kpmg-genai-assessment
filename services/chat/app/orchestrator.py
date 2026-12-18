@@ -286,7 +286,11 @@ class ChatOrchestrator:
                     result = execute_collect_tool(tc.name, tc.arguments, ctx, self.sign)
                     if ctx.reference_errors > before:
                         protocol_errors += 1  # wrong reference = objective error a stronger model may fix
-                    outcome = "ok" if result.get("ok") else "rejected"
+                    outcome = (
+                        ("invalid_value" if result.get("invalid") else "ok")
+                        if result.get("ok")
+                        else "rejected"
+                    )
                 except ToolProtocolError as exc:
                     protocol_errors += 1
                     result, outcome = {"ok": False, "error": str(exc)}, "protocol_error"

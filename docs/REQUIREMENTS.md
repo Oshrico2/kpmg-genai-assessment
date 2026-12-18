@@ -13,7 +13,7 @@ Mock evidence is never counted as live model quality.
 | G-02 | Native Azure OpenAI SDK only; no LangChain/frameworks | `services/ai_gateway/app/providers/azure.py` (`AsyncAzureOpenAI`); `requirements/*.txt` | dependency list; `test_azure_adapter_builds_native_payload_and_parses_tool_calls`; live preflight | pass |
 | G-03 | Use pre-deployed resources; credentials from email | `.env.example`, `scripts/azure_preflight.py` | config preflight OK; live preflight 4/4 (`docs/EVALUATION.md`) | pass |
 | P1-01 | OCR with Azure Document Intelligence (layout) | `services/extraction/app/ocr/azure_di.py` (`prebuilt-layout`, async) | `test_azure_di_normalize.py`; live preflight; live eval on 12 docs (PDF+JPG) | pass |
-| P1-02 | Azure OpenAI extracts fields → JSON | `extractor.py`, `prompts/extract_v1.md`, strict `json_schema` | live eval: exact on answerable 0.85 (12 docs, smart), 0.89 synthetic (4o) — `docs/EVALUATION.md` | pass (measured) |
+| P1-02 | Azure OpenAI extracts fields → JSON | `extractor.py`, `prompts/extract_v2.md`, strict `json_schema` | final live eval: exact on answerable 0.912 (15 docs), unseen 68/68, false-fill 3.8% — `docs/EVALUATION.md` | pass (measured) |
 | P1-03 | UI uploads PDF/JPG, displays JSON | `frontend/views/extraction.py` | `tests/e2e/test_extraction_browser.py` (PDF + JPG) | pass |
 | P1-04 | Hebrew or English forms | bilingual prompt; values kept in original language | `syn_he_*`, `syn_en_full` PDF/JPG tests; live eval incl. English-filled PDF/JPG | pass |
 | P1-05 | Missing/unextractable → "" | evidence check, `empty_no_evidence`, no defaults | `test_partial_form_leaves_missing_fields_empty`, blank form → 0 refs, false-fill metric | pass |
@@ -38,7 +38,7 @@ Mock evidence is never counted as live model quality.
 | P2-17 | HMO card 9 digits | string, leading zeros | tests; E2E review shows `012345678` | pass |
 | P2-18 | Tier Gold/Silver/Bronze | enum + synonyms | tests | pass |
 | P2-19 | Review, correction, confirmation | `request_confirmation`, revision invalidation, button/affirmation gate, HMAC token | `test_correction_after_review_*`, `test_llm_confirmation_requires_explicit_user_approval`, E2E | pass |
-| P2-20 | LLM-managed collection, no hardcoded Q&A/form | native tools; read-only review card only | live: HE out-of-order 8/8, EN cases 8/8 after fix, explicit confirmation enforced | pass (live, small sample) |
+| P2-20 | LLM-managed collection, no hardcoded Q&A/form | native tools; read-only review card only | final live: field accuracy 0.963, 3/4 reached review (EN invalid→fixed failed once), explicit confirmation enforced | partial (live, small sample; one non-deterministic failure) |
 | P2-21 | Answers by user's HMO & tier from KB | deterministic filter + cosine + citations + number check | live: hit@4 1.0, 0 wrong-HMO/tier results, grounded HE/EN answers with 80% | pass (live, small sample) |
 | P2-22 | All info + history passed each request | `ChatRequest.state` envelope | API contract + restart tests | pass |
 | S-01 | Source code via GitHub | private repo `Oshrico2/kpmg-genai-assessment` | `gh repo view` → PRIVATE; CI runs | pass |
@@ -51,7 +51,7 @@ Mock evidence is never counted as live model quality.
 | 1 | Microservice architecture | 3 FastAPI services + UI, separate Dockerfiles/health, internal-only Gateway; `docs/ARCHITECTURE.md`; restart/replica tests |
 | 2 | Technical proficiency (Azure OpenAI, data processing) | native SDKs, structured outputs, tools, embeddings, DI layout normalization, HTML table parsing; live preflight |
 | 3 | Prompt engineering & LLM use | 3 versioned prompts, reference legend, tool design, routing/escalation, grounding check (`docs/AI_DESIGN.md`) |
-| 4 | Code quality & organization | typed contracts, ruff lint+format, 134 tests + 5 E2E, CI |
+| 4 | Code quality & organization | typed contracts, ruff lint+format, 135 tests + 5 E2E, CI |
 | 5 | User experience | bilingual RTL/LTR UI, review card, source chips, typed localized errors, E2E |
 | 6 | Performance & scalability | async, bounded concurrency, stateless replicas, 15-user parallel test, p50/p95 metrics |
 | 7 | Documentation | README + 10 docs incl. traceability, ADRs, demo guide |
@@ -64,7 +64,7 @@ Mock evidence is never counted as live model quality.
 |---|---|---|---|---|
 | E-01 | Privacy by design | `shared/privacy/*`, sanitizer, refs, guard | privacy tests, canary eval (0 leaks) | pass-mock |
 | E-02 | AI Gateway | `services/ai_gateway` | gateway API tests | pass |
-| E-03 | Smart routing + bounded escalation | `router.py`, extractor/orchestrator signals | live mini/4o/smart comparison → measured policy change | pass |
+| E-03 | Smart routing + bounded escalation | `router.py`, extractor/orchestrator signals | two live measurements → extraction on GPT-4o, chat/QA on mini (0 escalations) | pass |
 | E-04 | Token/usage/cost controls | ledger, caps, usage, unknown-cost handling | budget/retry tests | pass |
 | E-05 | Metadata-filtered semantic RAG | `knowledge/`, `services/chat/app/rag.py` | live index + retrieval eval + threshold calibration (`rag_calibration_live.json`) | pass (score overlap documented) |
 | E-06 | Observability | logs, metrics, dashboard | tests + page | pass |

@@ -208,23 +208,31 @@ def _attach_near_labels(segs: list[Segment]) -> None:
     """For each value/mixed segment, the nearest printed label above (column header), to the right on the same row
     (RTL row label) and directly below. Pure geometry; label text is template text.
 
-    RTL field boxes: a value starts under its label's right edge and extends LEFT, so "above" matches by right-edge
-    proximity (value.x1 within [label.x0 - 200, label.x1 + 15]) rather than by horizontal overlap."""
+    "above": prefer the label with the largest relative horizontal overlap (centered boxes, e.g. date boxes); RTL
+    text fields start under their label's right edge and extend LEFT, so right-edge proximity is the fallback."""
     labels = [s for s in segs if s.kind == "label" and not re.fullmatch(r"[\d\W_]*", s.text)]
     for s in segs:
         if s.kind == "label":
             continue
         near: dict[str, str] = {}
+        # candidates: labels just above that either overlap the value horizontally (centered boxes such as the
+        # date boxes) or whose right edge the value starts under (RTL text fields extending left)
         above = [
             lb
             for lb in labels
             if lb.box.y1 <= s.box.y0 + 4
             and s.box.y0 - lb.box.y1 <= 45
-            and lb.box.x0 - 200 <= s.box.x1 <= lb.box.x1 + 15
+            and (_overlap(lb.box, s.box) > 0 or lb.box.x0 - 200 <= s.box.x1 <= lb.box.x1 + 15)
         ]
         if above:
             near["above"] = min(
-                above, key=lambda lb: (round((s.box.y0 - lb.box.y1) / 8), abs(lb.box.x1 - s.box.x1))
+                above,
+                key=lambda lb: (
+                    round((s.box.y0 - lb.box.y1) / 16),  # same printed row -> tie, overlap decides
+                    -max(0.0, _overlap(lb.box, s.box))
+                    / max(1.0, min(lb.box.x1 - lb.box.x0, s.box.x1 - s.box.x0)),
+                    abs(lb.box.x1 - s.box.x1),
+                ),
             ).text
         right = [
             lb

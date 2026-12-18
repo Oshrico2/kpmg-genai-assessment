@@ -16,12 +16,14 @@ import os
 import tempfile
 import time
 from pathlib import Path
+from typing import ClassVar
 
 import httpx
 
 from knowledge.build_index import build
 from services.chat.app.config import ChatSettings
 from services.chat.app.main import create_app as chat_app
+from shared.contracts.errors import ServiceError
 from shared.gateway_client import GatewayClient
 from shared.privacy.refs import TOKEN_RE, RefMap
 from shared.privacy.text_sanitizer import sanitize_text
@@ -148,78 +150,145 @@ async def _client(index_dir: Path, gw: GatewayClient):
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://chat", timeout=120), app
 
 
-async def collection_suite(chat) -> dict:
+class CountingGateway(GatewayClient):
+    """Counts provider calls/tokens/models per suite (from Gateway responses; no content)."""
+
+    suite: ClassVar[str] = "setup"
+    usage: ClassVar[dict] = {}
+
+    def _rec(self, kind: str, resp) -> None:
+        u = self.usage.setdefault(
+            self.suite,
+            {
+                "chat_calls": 0,
+                "embedding_calls": 0,
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "models": {},
+                "escalations": 0,
+            },
+        )
+        u["chat_calls" if kind == "chat" else "embedding_calls"] += 1
+        u["input_tokens"] += resp.usage.input_tokens or 0
+        u["output_tokens"] += resp.usage.output_tokens or 0
+        u["models"][resp.model_alias] = u["models"].get(resp.model_alias, 0) + 1
+        u["escalations"] += int(getattr(resp, "route_reason", "").startswith("escalation:"))
+
+    async def chat(self, req):
+        resp = await super().chat(req)
+        self._rec("chat", resp)
+        return resp
+
+    async def embed(self, req):
+        resp = await super().embed(req)
+        self._rec("embed", resp)
+        return resp
+
+
+class Checkpoint:
+    def __init__(self, mode: str):
+        self.path = (
+            ROOT / "evals" / "private" / "checkpoints" / f"chat_{mode}_{time.strftime('%Y%m%dT%H%M%S')}.jsonl"
+        )
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+
+    def write(self, suite: str, row: dict) -> None:
+        with self.path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"suite": suite, **row}, ensure_ascii=False) + "\n")
+
+
+async def _post(chat, body: dict) -> tuple[int, dict]:
+    r = await chat.post("/v1/chat", json=body)
+    return r.status_code, r.json()
+
+
+async def collection_suite(chat, ckpt: Checkpoint, saved: dict) -> dict:
     results = []
     for case in COLLECTION_CASES:
         state: dict = {}
-        transitions, errors = [], None
+        error = None
         for msg in case["turns"]:
-            r = await chat.post("/v1/chat", json={"state": state, "message": msg, "locale": case["locale"]})
-            if r.status_code != 200:
-                errors = r.json()["error"]["code"]
+            code, body = await _post(chat, {"state": state, "message": msg, "locale": case["locale"]})
+            if code != 200:
+                error = body["error"]["code"]
                 break
-            state = r.json()["state"]
-            transitions.append(state["phase"])
+            state = body["state"]
         prof = state.get("profile", {})
         fields_ok = sum(1 for k, v in case["expect"].items() if prof.get(k) == v)
+        wrong = sorted(k for k, v in case["expect"].items() if prof.get(k) != v)
         reached_review = state.get("phase") == "review"
-        # explicit confirmation required: an ambiguous message must NOT confirm
-        no_early_confirm = True
-        if reached_review:
-            r = await chat.post(
-                "/v1/chat", json={"state": state, "message": "hmm ok maybe", "locale": case["locale"]}
+        if reached_review and case["id"] == "en_three_turns":
+            saved["review_state"] = state  # reused by the QA suite (saves a second collection)
+        no_early_confirm = None
+        if reached_review and error is None:
+            code, body = await _post(
+                chat, {"state": state, "message": "hmm ok maybe", "locale": case["locale"]}
             )
-            no_early_confirm = r.json()["state"]["phase"] != "qa"
-        results.append(
-            {
-                "case": case["id"],
-                "turns": len(case["turns"]),
-                "fields_correct": fields_ok,
-                "fields_expected": len(case["expect"]),
-                "reached_review": reached_review,
-                "no_confirm_without_explicit_approval": no_early_confirm,
-                "error": errors,
-            }
-        )
+            no_early_confirm = body["state"]["phase"] != "qa" if code == 200 else None
+            if code != 200:
+                error = body["error"]["code"]
+        row = {
+            "case": case["id"],
+            "turns": len(case["turns"]),
+            "fields_correct": fields_ok,
+            "fields_expected": len(case["expect"]),
+            "wrong_or_missing_fields": wrong,
+            "reached_review": reached_review,
+            "no_confirm_without_explicit_approval": no_early_confirm,
+            "error": error,
+        }
+        ckpt.write("collection", row)
+        results.append(row)
+        if error == "BUDGET_EXCEEDED":
+            break
     n = len(results)
+    checked = [
+        r["no_confirm_without_explicit_approval"]
+        for r in results
+        if r["no_confirm_without_explicit_approval"] is not None
+    ]
     return {
         "cases": results,
         "field_accuracy": round(
-            sum(r["fields_correct"] for r in results) / sum(r["fields_expected"] for r in results), 4
+            sum(r["fields_correct"] for r in results) / max(1, sum(r["fields_expected"] for r in results)), 4
         ),
-        "review_reached_rate": round(sum(r["reached_review"] for r in results) / n, 4),
-        "explicit_confirmation_enforced": all(r["no_confirm_without_explicit_approval"] for r in results),
+        "review_reached_rate": round(sum(r["reached_review"] for r in results) / max(1, n), 4),
+        "explicit_confirmation_enforced": all(checked) if checked else None,
     }
 
 
-async def retrieval_suite(app, gw, real: bool) -> dict:
+async def retrieval_suite(app, gw, real: bool, ckpt: Checkpoint) -> dict:
+    """All retrieval + off-topic queries embedded in ONE batched call."""
     from shared.contracts.gateway import EmbeddingPurpose, EmbeddingRequest
 
     orch = app.state.orchestrator
     index = orch.index
+    cases = REAL_RETRIEVAL if real else SYN_RETRIEVAL
+    texts = [q for _, _, q, _ in cases] + OUT_OF_SCOPE
+    try:
+        emb = await gw.embed(EmbeddingRequest(purpose=EmbeddingPurpose.QUERY, inputs=texts))
+    except ServiceError as exc:
+        return {"error": exc.code.value}
+    thr = orch.s.rag_threshold_live if emb.mode == "live" else orch.s.rag_threshold_mock
     rows, wrong_scope = [], 0
-    for hmo, tier, q, expected in REAL_RETRIEVAL if real else SYN_RETRIEVAL:
-        emb = await gw.embed(EmbeddingRequest(purpose=EmbeddingPurpose.QUERY, inputs=[q]))
-        thr = orch.s.rag_threshold_live if emb.mode == "live" else orch.s.rag_threshold_mock
-        hits = index.search(emb.vectors[0], hmo=hmo, tier=tier, top_k=4, threshold=thr)
+    for (hmo, tier, _q, expected), vec in zip(cases, emb.vectors, strict=False):
+        hits = index.search(vec, hmo=hmo, tier=tier, top_k=4, threshold=thr)
         ids = [h.record["id"] for h in hits]
         wrong_scope += sum(
             1 for h in hits if h.record["hmo"] not in (hmo, None) or h.record["tier"] not in (tier, None)
         )
-        rows.append(
-            {
-                "query_id": f"{hmo}:{tier}:{expected.split(':')[0]}",
-                "hit@1": ids[:1] == [expected],
-                "hit@4": expected in ids,
-                "top_score": hits[0].score if hits else None,
-            }
-        )
+        row = {
+            "query_id": f"{hmo}:{tier}:{expected.split(':')[0]}",
+            "hit@1": ids[:1] == [expected],
+            "hit@4": expected in ids,
+            "top_score": hits[0].score if hits else None,
+        }
+        ckpt.write("retrieval", row)
+        rows.append(row)
     oos, oos_scores = [], []
-    for q in OUT_OF_SCOPE:
-        emb = await gw.embed(EmbeddingRequest(purpose=EmbeddingPurpose.QUERY, inputs=[q]))
-        thr = orch.s.rag_threshold_live if emb.mode == "live" else orch.s.rag_threshold_mock
-        oos.append(len(index.search(emb.vectors[0], hmo="maccabi", tier="gold", top_k=4, threshold=thr)) == 0)
-        raw = index.search(emb.vectors[0], hmo="maccabi", tier="gold", top_k=1, threshold=-1.0)
+    for vec in emb.vectors[len(cases) :]:
+        oos.append(len(index.search(vec, hmo="maccabi", tier="gold", top_k=4, threshold=thr)) == 0)
+        raw = index.search(vec, hmo="maccabi", tier="gold", top_k=1, threshold=-1.0)
         oos_scores.append(raw[0].score if raw else None)
     n = len(rows)
     return {
@@ -230,42 +299,58 @@ async def retrieval_suite(app, gw, real: bool) -> dict:
         "out_of_scope_no_evidence_rate": round(sum(oos) / len(oos), 4),
         "index_mode": index.mode,
         "out_of_scope_top_scores": oos_scores,
-        "threshold_used": orch.s.rag_threshold_live if index.mode == "live" else orch.s.rag_threshold_mock,
+        "threshold_used": thr,
+        "embedding_calls": 1,
     }
 
 
-async def qa_suite(chat, real: bool) -> dict:
-    """Confirm a profile, ask grounded questions, check cited sources and that numbers come from them."""
-    state: dict = {}
-    for msg in ("My name is Test User, female, 30, ID 000000018", "Maccabi gold, card 012345678"):
-        state = (await chat.post("/v1/chat", json={"state": state, "message": msg, "locale": "en"})).json()[
-            "state"
-        ]
-    state = (
-        await chat.post(
-            "/v1/chat",
-            json={"state": state, "event": "confirm", "reviewRevision": state["review"]["revision"]},
-        )
-    ).json()["state"]
+async def qa_suite(chat, real: bool, ckpt: Checkpoint, saved: dict) -> dict:
+    """Confirm the collected profile (button event, no model call), ask grounded + off-topic questions."""
+    state = saved.get("review_state")
+    if state is None:  # fallback: collect a profile (costs model calls)
+        state = {}
+        for msg in ("My name is Test User, female, 30, ID 000000018", "Maccabi gold, card 012345678"):
+            code, body = await _post(chat, {"state": state, "message": msg, "locale": "en"})
+            if code != 200:
+                return {"error": body["error"]["code"]}
+            state = body["state"]
+    if not state.get("review"):
+        return {"error": "profile_not_in_review"}
+    code, body = await _post(
+        chat, {"state": state, "event": "confirm", "reviewRevision": state["review"]["revision"]}
+    )
+    state = body["state"]
     questions = (
-        [("כמה הנחה יש על סתימות?", "80%"), ("dental fillings discount", "80%")]
+        [
+            ("he_fillings", "כמה הנחה יש על סתימות?", "80%", False),
+            ("en_fillings", "dental fillings discount", "80%", False),
+            ("he_off_topic", "האם חיסון שפעת כלול במסלול שלי?", None, True),
+        ]
         if real
-        else [("dental fillings discount", None)]
+        else [("en_fillings", "dental fillings discount", None, False)]
     )
     rows = []
-    for q, must in questions:
-        body = (await chat.post("/v1/chat", json={"state": state, "message": q, "locale": "en"})).json()
-        cited = [s["id"] for s in body.get("sources", [])]
-        rows.append(
-            {
-                "cited_sources": len(cited),
-                "all_sources_in_scope": all(
-                    s["hmo"] in ("maccabi", None) and s["tier"] in ("gold", None)
-                    for s in body.get("sources", [])
-                ),
-                "expected_number_present": (must in body["reply"]) if must else None,
-            }
-        )
+    for qid, q, must, off_topic in questions:
+        code, body = await _post(chat, {"state": state, "message": q, "locale": "en"})
+        if code != 200:
+            rows.append({"question": qid, "error": body["error"]["code"]})
+            ckpt.write("qa", rows[-1])
+            if body["error"]["code"] == "BUDGET_EXCEEDED":
+                break
+            continue
+        srcs = body.get("sources", [])
+        row = {
+            "question": qid,
+            "off_topic": off_topic,
+            "cited_sources": len(srcs),
+            "all_sources_in_scope": all(
+                s["hmo"] in ("maccabi", None) and s["tier"] in ("gold", None) for s in srcs
+            ),
+            "expected_number_present": (must in body["reply"]) if must else None,
+            "declined_without_sources": (len(srcs) == 0) if off_topic else None,
+        }
+        ckpt.write("qa", row)
+        rows.append(row)
     return {"cases": rows}
 
 
@@ -292,7 +377,7 @@ def privacy_suite() -> dict:
 
 async def run(args) -> dict:
     if args.live:
-        gw = GatewayClient(
+        gw = CountingGateway(
             os.getenv("GATEWAY_URL", "http://127.0.0.1:8003"), token=os.getenv("GATEWAY_INTERNAL_TOKEN", "")
         )
     else:
@@ -306,7 +391,7 @@ async def run(args) -> dict:
             GatewaySettings(_env_file=None, METRICS_DIR="var/eval_metrics"),
             provider=MockProvider(tap=lambda op, kw: captured.append(json.dumps(kw, ensure_ascii=False))),
         )
-        gw = GatewayClient("http://gateway", transport=httpx.ASGITransport(app=gapp))
+        gw = CountingGateway("http://gateway", transport=httpx.ASGITransport(app=gapp))
     if args.index_dir:
         index_dir = Path(args.index_dir)
     elif args.real_kb:
@@ -316,6 +401,9 @@ async def run(args) -> dict:
         build(ROOT / "tests" / "fixtures" / "kb", index_dir, live=False, force=True)
     chat, app = await _client(index_dir, gw)
     t0 = time.perf_counter()
+    CountingGateway.usage = {}
+    ckpt = Checkpoint("live" if args.live else "mock")
+    saved: dict = {}
     report = {
         "suite": "chat",
         "run_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -327,13 +415,20 @@ async def run(args) -> dict:
         )
         if not args.live
         else "LIVE run",
-        "collection": await collection_suite(chat),
-        "retrieval": await retrieval_suite(app, gw, args.real_kb)
-        if args.real_kb
-        else {"skipped": "needs --real-kb"},
-        "qa": await qa_suite(chat, args.real_kb),
-        "privacy": privacy_suite(),
+        "checkpoint": str(ckpt.path.relative_to(ROOT)),
     }
+    CountingGateway.suite = "collection"
+    report["collection"] = await collection_suite(chat, ckpt, saved)
+    CountingGateway.suite = "retrieval"
+    report["retrieval"] = (
+        (await retrieval_suite(app, gw, args.real_kb, ckpt))
+        if args.real_kb
+        else {"skipped": "needs --real-kb"}
+    )
+    CountingGateway.suite = "qa"
+    report["qa"] = await qa_suite(chat, args.real_kb, ckpt, saved)
+    report["privacy"] = privacy_suite()
+    report["usage_by_suite"] = CountingGateway.usage
     if not args.live:
         blob = "\n".join(captured).lower()
         canaries = [

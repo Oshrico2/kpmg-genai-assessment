@@ -179,3 +179,21 @@ def test_near_labels_follow_rtl_field_boxes():
     near = {s.text and s.refs[0]: s.near for s in doc.segments if s.refs}
     above = sorted(v["above"] for v in near.values())
     assert above == ["דירה", "מיקוד"]
+
+
+def test_centered_date_boxes_get_the_label_they_overlap():
+    # two date labels on one printed row; the left date box extends past its label's right edge
+    labels = [W("תאריך", 128, 76, 271, 89), W("קבלת", 393, 80, 542, 93)]
+    left = [W(d, 101 + i * 25, 107, 109 + i * 25, 119) for i, d in enumerate("25012023")]
+    right = [W(d, 337 + i * 25, 110, 345 + i * 25, 122) for i, d in enumerate("02021999")]
+    layout = Layout(
+        pages=[Page(1, lines=[Line(labels[:1]), Line(labels[1:]), Line(left), Line(right)])], source="t"
+    )
+    m = RefMap()
+    doc = build_safe_document(layout, m)
+    by_first = {
+        m.get(s.refs[0]).original + m.get(s.refs[2]).original: s.near.get("above")
+        for s in doc.segments
+        if len(s.refs) == 3
+    }
+    assert by_first == {"252023": "תאריך", "021999": "קבלת"}

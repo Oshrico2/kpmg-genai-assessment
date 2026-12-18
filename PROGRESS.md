@@ -37,9 +37,14 @@ ZIP `Home-Assignment-GenAI-KPMG-caf77ef…zip` (project root, git-ignored); read
   re-measured (needs ≈ 17–21 calls, approval required).
 - Error attribution (prompt v1 run): 6 OCR / 32 mapping / 11 false-fill errors → `near_labels` layout hints (prompt v2).
 
+- 2026-12-18 round 4 (approved 60 calls, all used, 0 OCR): eval scripts dry-run on the live code path first,
+  per-case checkpoints. Final extraction 0.912 exact on answerable (15 docs; unseen 68/68; false-fill 3.8%);
+  date-hint fix verified on ex1/ex2 (23→29/30 each); routing → all extraction on GPT-4o (mini escalated 6/6).
+  Final chat: collection 0.963, review 3/4, hit@4 1.0, 0 wrong-scope, off-topic declined.
+
 ## CI
 Latest run before live work: lint-test ✅, e2e ✅, docker ✅ (GitHub Actions).
 
 ## Next (needs a new approval)
-Re-run the 12-document tuning set with prompt v2 + final routing (≈ 17–21 calls, OCR cached); full collection
-suite re-run (≈ 35 calls).
+Re-run all 15 documents with the date-hint fix + all-4o routing (≈ 15 calls, OCR cached); diagnose and fix the
+"corrected ID" collection failure, then re-run the collection suite (≈ 35 calls).
