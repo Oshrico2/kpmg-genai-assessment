@@ -1,11 +1,11 @@
 {
  "suite": "extraction",
- "run_at": "2026-12-18T10:24:59Z",
+ "run_at": "2026-12-18T10:52:27Z",
  "mode": "mock",
  "strategy": "smart",
  "prompt_version": "extract_v1",
  "ocr": "mock (pdf text layer / recorded replay for JPG)",
- "note": "MOCK run: OCR from PDF text layer and a heuristic mapper instead of Azure OpenAI. Demonstrates the evaluation method; it is NOT a measurement of model accuracy.",
+ "note": "MOCK run: OCR from PDF text layer and a heuristic mapper instead of Azure OpenAI. Demonstrates the evaluation method; it is NOT a measurement of model accuracy. (synthetic subset of a run that also included local supplied examples)",
  "sample_size": 8,
  "metrics": {
   "documents": 8,
@@ -13,17 +13,17 @@
   "counts": {
    "correct": 134,
    "false_fill": 2,
-   "wrong_value": 12,
-   "missed": 12,
+   "wrong_value": 10,
+   "missed": 14,
    "correct_empty": 120
   },
   "denominators": {
    "answerable_fields": 158,
-   "predicted_nonempty": 148,
+   "predicted_nonempty": 146,
    "blank_fields": 122
   },
   "exact_match_on_answerable": 0.8481,
-  "precision_nonempty": 0.9054,
+  "precision_nonempty": 0.9178,
   "recall_nonempty": 0.8481,
   "false_fill_rate": 0.0164,
   "all_leaves_exact": 0.9071,
@@ -128,7 +128,7 @@
     "correct_empty": 4
    },
    "signature": {
-    "wrong_value": 2,
+    "missed": 2,
     "correct": 2,
     "correct_empty": 4
    },
@@ -169,13 +169,13 @@
   }
  },
  "latency_ms": {
-  "p50": 12,
-  "p95": 23
+  "p50": 24,
+  "p95": 137
  },
  "provider": {
-  "chat_calls": 8,
-  "input_tokens": 15668,
-  "output_tokens": 1850
+  "chat_calls": 12,
+  "input_tokens": 27730,
+  "output_tokens": 2766
  },
  "cases": [
   {
@@ -185,8 +185,8 @@
    "mode": "mock",
    "outcomes": {
     "correct": 19,
-    "missed": 4,
-    "wrong_value": 4,
+    "missed": 5,
+    "wrong_value": 3,
     "false_fill": 1,
     "correct_empty": 7
    },
@@ -196,7 +196,10 @@
    ],
    "escalation_reason": null,
    "attempt_models": [
-    "mini"
+    "full"
+   ],
+   "attempt_rejections": [
+    []
    ],
    "errors": [
     "address.entrance:false_fill",
@@ -207,7 +210,7 @@
     "accidentAddress:missed",
     "accidentDescription:missed",
     "injuredBodyPart:missed",
-    "signature:wrong_value"
+    "signature:missed"
    ]
   },
   {
@@ -217,8 +220,8 @@
    "mode": "mock",
    "outcomes": {
     "correct": 19,
-    "missed": 4,
-    "wrong_value": 4,
+    "missed": 5,
+    "wrong_value": 3,
     "false_fill": 1,
     "correct_empty": 7
    },
@@ -228,7 +231,10 @@
    ],
    "escalation_reason": null,
    "attempt_models": [
-    "mini"
+    "full"
+   ],
+   "attempt_rejections": [
+    []
    ],
    "errors": [
     "address.entrance:false_fill",
@@ -239,7 +245,7 @@
     "accidentAddress:missed",
     "accidentDescription:missed",
     "injuredBodyPart:missed",
-    "signature:wrong_value"
+    "signature:missed"
    ]
   },
   {
@@ -260,7 +266,10 @@
    ],
    "escalation_reason": null,
    "attempt_models": [
-    "mini"
+    "full"
+   ],
+   "attempt_rejections": [
+    []
    ],
    "errors": [
     "jobType:missed",
@@ -286,7 +295,10 @@
    ],
    "escalation_reason": null,
    "attempt_models": [
-    "mini"
+    "full"
+   ],
+   "attempt_rejections": [
+    []
    ],
    "errors": [
     "jobType:missed",
@@ -317,6 +329,9 @@
    "attempt_models": [
     "mini"
    ],
+   "attempt_rejections": [
+    []
+   ],
    "errors": [
     "timeOfInjury:wrong_value"
    ]
@@ -344,6 +359,9 @@
    "attempt_models": [
     "mini"
    ],
+   "attempt_rejections": [
+    []
+   ],
    "errors": [
     "timeOfInjury:wrong_value"
    ]
@@ -366,6 +384,9 @@
    "attempt_models": [
     "mini"
    ],
+   "attempt_rejections": [
+    []
+   ],
    "errors": []
   },
   {
@@ -385,6 +406,9 @@
    "escalation_reason": null,
    "attempt_models": [
     "mini"
+   ],
+   "attempt_rejections": [
+    []
    ],
    "errors": []
   }

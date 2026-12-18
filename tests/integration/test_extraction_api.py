@@ -75,11 +75,11 @@ async def test_hallucinated_value_is_rejected_and_triggers_one_escalation(ex, ca
         return res
 
     monkeypatch.setattr(mock_mod.MockProvider, "chat", fake_chat)
-    body = (await post(ex, "syn_he_full.pdf")).json()
+    body = (await post(ex, "syn_he_partial.pdf")).json()  # sparse form -> starts on mini
     route = body["validation"]["model_route"]
     assert route["escalation_reason"] == "evidence_unmapped"
     assert [a["model_alias"] for a in route["attempts"]] == ["mini", "full"]
-    assert body["data"]["firstName"] == "נועה"  # escalated attempt selected
+    assert body["data"]["firstName"] == "אביגיל"  # escalated attempt selected
     assert "invented" not in json.dumps(body["data"]).lower()
 
 
@@ -95,3 +95,11 @@ async def test_schema_invalid_output_escalates_then_fails_safely(ex, monkeypatch
 async def test_rejects_unsupported_upload(ex):
     r = await ex.post("/v1/extract", files={"file": ("a.pdf", b"GIF89a....", "application/pdf")})
     assert r.status_code == 415 and r.json()["error"]["message_he"]
+
+
+async def test_dense_form_starts_on_full_model_without_redundant_escalation(ex):
+    body = (await post(ex, "syn_he_full.pdf")).json()
+    attempts = body["validation"]["model_route"]["attempts"]
+    assert [a["model_alias"] for a in attempts] == ["full"] and attempts[0][
+        "route_reason"
+    ] == "extract:complex"

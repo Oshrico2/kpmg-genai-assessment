@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 from services.extraction.app.ocr.layout import Box, Layout, SelectionMark, Word
 from shared.forms.form283 import DOC_PREFIX, is_label_word, is_template_token
-from shared.privacy.refs import RefKind, RefMap
+from shared.privacy.refs import TOKEN_RE, RefKind, RefMap
 
 SEGMENT_GAP = 22.0  # ~2% of page width (digit boxes are ~18 apart; label/value gaps are larger)
 TOKEN_SPLIT = re.compile(r"(\d+|[^\d\W]+(?:['׳\"״][^\d\W]+)*|\S)", re.UNICODE)
@@ -37,6 +37,15 @@ class SafeDocument:
     checkboxes: list[dict]
     pages_included: list[int]
     ref_confidence: dict[str, float | None]
+
+    def segment_words(self) -> dict[str, set[str]]:
+        """ref -> visible printed words of the same segment (evidence for literal words inside a value)."""
+        out: dict[str, set[str]] = {}
+        for seg in self.segments:
+            visible = set(re.findall(r"[^\s/.:\-,()'\"׳״]+", TOKEN_RE.sub(" ", seg.text)))
+            for tok in seg.refs:
+                out[tok] = visible
+        return out
 
     def to_message(self) -> str:
         pages: dict[int, dict] = {}
@@ -120,7 +129,7 @@ def _mask_segment(
         j = i
         while (
             j < len(ordered)
-            and re.fullmatch(r"\d", ordered[j].text)
+            and re.fullmatch(r"\d+", ordered[j].text)
             and not is_template_token(page, ordered[j].text, ordered[j].box.cx, ordered[j].box.cy)
         ):
             j += 1
@@ -136,6 +145,17 @@ def _mask_segment(
                 texts.append(mint(digits, RefKind.DIGITS, c))
             n_value += 1
             i = j
+            continue
+        # OCR engines often return a whole digit-box date as one 8-digit word ("25012023"): split it into
+        # DD / MM / YYYY references so the model can map the parts (it can still join them for other fields).
+        if re.fullmatch(r"\d{8}", w.text):
+            texts.append(
+                " / ".join(
+                    mint(p, RefKind.DIGITS, w.confidence) for p in (w.text[:2], w.text[2:4], w.text[4:])
+                )
+            )
+            n_value += 1
+            i += 1
             continue
         pieces = []
         for m in TOKEN_SPLIT.finditer(w.text):

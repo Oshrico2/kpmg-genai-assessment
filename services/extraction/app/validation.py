@@ -19,9 +19,20 @@ from shared.privacy.refs import TOKEN_RE, RefMap, UnknownRefError
 SEPARATORS = re.compile(r"^[\s/.:\-,()'\"׳״]*$")
 
 
+WORD = re.compile(r"[^\s/.:\-,()'\"׳״]+")
+
+
 def restore_with_evidence(
-    proposed: dict[str, Any], refmap: RefMap, checkboxes: list[dict], ref_conf: dict[str, float | None]
+    proposed: dict[str, Any],
+    refmap: RefMap,
+    checkboxes: list[dict],
+    ref_conf: dict[str, float | None],
+    segment_words: dict[str, set[str]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, FieldReport]]:
+    """``segment_words`` maps each OCR reference to the visible (printed) words of its own segment. Literal words
+    are accepted inside a value only if they visibly occur next to that value's references; literal text before the
+    first or after the last reference (typically copied label text) is trimmed with a warning."""
+    segment_words = segment_words or {}
     result = empty_form()
     reports: dict[str, FieldReport] = {}
     selected_labels = {c["label"] for c in checkboxes if c.get("selected") and c.get("label")}
@@ -45,18 +56,22 @@ def restore_with_evidence(
                     warnings=["not_a_selected_checkbox_option"],
                 )
             continue
-        tokens = TOKEN_RE.findall(raw)
-        literal = TOKEN_RE.sub("", raw)
-        if not tokens or not SEPARATORS.match(literal):
+        matches = list(TOKEN_RE.finditer(raw))
+        if not matches:
             reports[path] = FieldReport(
                 path=path,
                 status=FieldStatus.REJECTED_UNSUPPORTED,
                 warnings=["value_not_traceable_to_ocr_evidence"],
             )
             continue
+        notes: list[str] = []
+        outside = raw[: matches[0].start()] + " " + raw[matches[-1].end() :]
+        if WORD.search(outside):
+            notes.append("trimmed_adjacent_label_text")
+        core = raw[matches[0].start() : matches[-1].end()]
         try:
-            found = refmap.tokens_in(raw)
-            value = refmap.restore(raw)
+            found = refmap.tokens_in(core)
+            value = refmap.restore(core)
         except UnknownRefError:
             reports[path] = FieldReport(
                 path=path, status=FieldStatus.REJECTED_UNSUPPORTED, warnings=["unknown_reference"]
@@ -67,14 +82,24 @@ def restore_with_evidence(
                 path=path, status=FieldStatus.REJECTED_UNSUPPORTED, warnings=["reference_not_from_document"]
             )
             continue
+        inner_words = WORD.findall(TOKEN_RE.sub(" ", core))
+        allowed = set().union(*(segment_words.get(t, set()) for t in found)) if found else set()
+        if any(w not in allowed for w in inner_words):
+            reports[path] = FieldReport(
+                path=path,
+                status=FieldStatus.REJECTED_UNSUPPORTED,
+                warnings=["value_not_traceable_to_ocr_evidence"],
+            )
+            continue
         value = re.sub(r"\s+", " ", value).strip()
         confs = [ref_conf.get(t) for t in found if ref_conf.get(t) is not None]
         set_leaf(result, path, value)
         reports[path] = FieldReport(
             path=path,
-            status=FieldStatus.EXTRACTED,
+            status=FieldStatus.EXTRACTED_WITH_WARNING if notes else FieldStatus.EXTRACTED,
             evidence_refs=found,
             min_ocr_confidence=min(confs) if confs else None,
+            warnings=notes,
         )
     _format_checks(result, reports)
     return result, reports

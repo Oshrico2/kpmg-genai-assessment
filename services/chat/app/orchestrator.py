@@ -80,6 +80,16 @@ TEXT = {
 }
 
 
+def _with_inline_legend(text: str, refmap: RefMap) -> str:
+    """Append a value-free note right after the message: which digit references have how many digits."""
+    notes = []
+    for tok in dict.fromkeys(m.group(0) for m in TOKEN_RE.finditer(text)):
+        entry = refmap.get(tok)
+        if entry.kind.value == "D":
+            notes.append(f"{tok}={sum(c.isdigit() for c in entry.original)} digits")
+    return text + (f"\n(references: {', '.join(notes)})" if notes else "")
+
+
 def _prompt(name: str) -> str:
     return (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
 
@@ -224,11 +234,13 @@ class ChatOrchestrator:
             )
             if h.role == "user":
                 user_tokens.update(m.group(0) for m in TOKEN_RE.finditer(text))
+                text = _with_inline_legend(text, refmap)
             hist_msgs.append(Message(role=h.role, content=text))
         current = sanitize_text(
             message, refmap, vocab, policy=COLLECT_POLICY, known_values=known, provenance="user:cur"
         )
         user_tokens.update(m.group(0) for m in TOKEN_RE.finditer(current))
+        current = _with_inline_legend(current, refmap)
 
         ctx = TurnContext(
             state=state, refmap=refmap, raw_user_message=message, user_tokens=user_tokens, events=events
@@ -270,7 +282,10 @@ class ChatOrchestrator:
                 try:
                     if tc.name not in allowed:
                         raise ToolProtocolError("unknown_tool")
+                    before = ctx.reference_errors
                     result = execute_collect_tool(tc.name, tc.arguments, ctx, self.sign)
+                    if ctx.reference_errors > before:
+                        protocol_errors += 1  # wrong reference = objective error a stronger model may fix
                     outcome = "ok" if result.get("ok") else "rejected"
                 except ToolProtocolError as exc:
                     protocol_errors += 1

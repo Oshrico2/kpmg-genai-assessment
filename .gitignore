@@ -28,6 +28,7 @@ usage_ledger*.json
 
 # ---- Generated knowledge index (derived from local KPMG HTML) ------------
 knowledge/index/
+knowledge/index_live/
 
 # ---- Private eval inputs/outputs (labels of the supplied forms, live runs) -
 evals/private/

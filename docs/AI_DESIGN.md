@@ -34,10 +34,16 @@ user's language (Hebrew/English). Prompt versions are sent to the Gateway and re
   confidence. Present-but-invalid values (10-digit ID, 31/02, 25:61) are kept verbatim with warnings — never "fixed".
 - **Signature convention:** the content written on the signature line (`חתימה`), if any; never the applicant name from
   another line; no biometric verification.
-- **Routing/escalation:** mini first; one escalation to GPT-4o when (a) output fails the schema, (b) any value was
-  rejected by the evidence check, or (c) an anchored field is empty although an unused value segment sits where that
-  field's value normally is. A stronger model is not asked to "recover" text OCR did not read. Best attempt by score
-  (filled − 2×rejected) wins. Model comparison runs use `strategy=mini_only|full_only`.
+- **OCR normalization learned from live DI output:** 8-digit words are split into DD/MM/YYYY references; digit-only
+  word groups in a segment are joined; Hebrew gershayim/geresh normalized for label matching; single characters and
+  short tokens at pre-printed positions count as printed text.
+- **Evidence rule for literal words:** a literal word inside a value is accepted only if it is visible in the same OCR
+  segment as the value's references; copied label text before/after the references is trimmed (warning).
+- **Routing/escalation (measured policy):** dense filled forms (> 15 value segments) start on GPT-4o, sparse forms on
+  mini (live eval: smart cost ≈ mini + 4o for ≈ 4o quality on dense forms). One escalation, only from mini, when the
+  output fails the schema, a value was rejected by the evidence check, or an anchored field is empty although an
+  unused value segment sits where its value normally is. The escalated attempt is preferred unless it has more
+  evidence rejections (never "whoever filled more fields"). Comparison runs use `strategy=mini_only|full_only`.
 
 ## Part 2 — collection with native tools
 
@@ -47,6 +53,11 @@ user's language (Hebrew/English). Prompt versions are sent to the Gateway and re
 | `validate_user_profile()` | statuses only |
 | `request_confirmation()` | only if complete & valid → `phase=review`, review snapshot = current revision; UI renders values locally |
 | `confirm_user_profile()` | only in review for the current revision **and** the raw user message is an explicit affirmation (deterministic lexicon, no negation/correction content) |
+
+Each user message carries a value-free inline note listing the digit count of every number reference
+(`[[D3]]=2 digits`); a rejection caused by a wrong reference returns `reference_digits`/`expected_digits` so the model
+retries in the same turn, and counts as an objective error for one escalation (added after the live eval showed mini
+putting the age reference into `idNumber`).
 
 The LLM decides what to ask and when (any order, several fields per message, corrections); the server never runs a
 question script. A **Confirm** button sends a typed `confirm` event with the shown revision (stale revisions refused).
@@ -76,7 +87,7 @@ repeated protocol errors → one escalation (`tool_protocol_error`).
 |---|---|---|
 | `collect_user` | mini | `tool_protocol_error` |
 | `qa` | mini; full if `complexity=complex` (long/multi-question) | `ungrounded_answer` |
-| `extract` | mini; full if very large layout | `schema_invalid`, `evidence_unmapped` |
+| `extract` | full for dense forms (> 15 value segments), mini otherwise | `schema_invalid`, `evidence_unmapped` (from mini only) |
 | embeddings | ADA-002 | none |
 
 No router LLM. Retries: transient only (429/5xx/timeout), jittered exponential, `Retry-After` honored, total deadline.

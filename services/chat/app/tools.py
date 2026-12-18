@@ -87,6 +87,7 @@ class TurnContext:
     events: list[PresentationEvent] = field(default_factory=list)
     applied_keys: set[str] = field(default_factory=set)  # idempotency within one request
     confirmed_now: bool = False
+    reference_errors: int = 0  # objective "wrong reference" mistakes by the model (escalation signal)
 
 
 def parse_args(raw: str, allowed: set[str]) -> dict[str, Any]:
@@ -145,6 +146,33 @@ def _resolve(field_name: str, value: str, ctx: TurnContext) -> tuple[object | No
     return check.value, check.reason
 
 
+EXPECTED_DIGITS = {"idNumber": "9", "cardNumber": "9", "age": "1-3"}
+
+
+def _reference_hint(field_name: str, value: str, ctx: TurnContext) -> dict[str, Any] | None:
+    """Value-free hint when the model probably picked the wrong reference (so it can retry correctly)."""
+    if field_name not in EXPECTED_DIGITS or not isinstance(value, str):
+        return None
+    toks = TOKEN_RE.findall(value)
+    if len(toks) != 1:
+        return {"hint": "use exactly one digits reference for this field"}
+    tok = f"[[{toks[0][0]}{toks[0][1]}_{toks[0][2]}]]"
+    try:
+        entry = ctx.refmap.get(tok)
+    except UnknownRefError:
+        return {"hint": "unknown reference; use one from the legend"}
+    digits = sum(c.isdigit() for c in entry.original)
+    expected = EXPECTED_DIGITS[field_name]
+    ok = digits == 9 if expected == "9" else 1 <= digits <= 3
+    if ok:
+        return None
+    return {
+        "reference_digits": digits,
+        "expected_digits": expected,
+        "hint": "this reference has the wrong number of digits - check the legend and retry with the right one",
+    }
+
+
 def _status_payload(p: Profile) -> dict[str, Any]:
     st = pv.field_status(p)
     return {
@@ -181,7 +209,12 @@ def execute_collect_tool(name: str, raw_args: str, ctx: TurnContext, sign_fn) ->
                 continue
             value, reason = _resolve(f, v, ctx)
             if reason:
-                invalid.append({"field": f, "reason": reason})
+                item: dict[str, Any] = {"field": f, "reason": reason}
+                hint = _reference_hint(f, v, ctx)
+                if hint:
+                    item.update(hint)
+                    ctx.reference_errors += 1
+                invalid.append(item)
                 continue
             if getattr(new_profile, f) != value:
                 setattr(new_profile, f, value)

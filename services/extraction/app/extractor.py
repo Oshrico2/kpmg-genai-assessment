@@ -25,6 +25,7 @@ from shared.privacy.vocabulary import get_vocabulary
 
 logger = logging.getLogger("extraction")
 PROMPT_VERSION = "extract_v1"
+DENSE_FORM_VALUE_SEGMENTS = 15
 PROMPT = (Path(__file__).parent / "prompts" / f"{PROMPT_VERSION}.md").read_text(encoding="utf-8")
 
 
@@ -72,6 +73,22 @@ def unmapped_evidence(doc: SafeDocument, reports: dict[str, FieldReport]) -> lis
     return missing
 
 
+def _rejected(a: Attempt) -> int:
+    return sum(r.status is FieldStatus.REJECTED_UNSUPPORTED for r in (a.reports or {}).values())
+
+
+def _select(attempts: list[Attempt]) -> Attempt:
+    """Prefer the escalated (stronger) attempt unless it is schema-invalid or has more evidence rejections.
+    Never prefer an attempt merely because it filled more fields (that would reward false fills)."""
+    first = attempts[0]
+    if len(attempts) == 1:
+        return first
+    second = attempts[-1]
+    if second.schema_ok and (not first.schema_ok or _rejected(second) <= _rejected(first)):
+        return second
+    return first if first.schema_ok else second
+
+
 class Extractor:
     def __init__(self, gateway: GatewayClient, metrics, strategy: str = "smart"):
         self.gateway = gateway
@@ -102,14 +119,18 @@ class Extractor:
         proposed = _parse(resp.content)
         if proposed is None:
             return Attempt(resp, None, None, schema_ok=False)
-        data, reports = restore_with_evidence(proposed, refmap, doc.checkboxes, doc.ref_confidence)
+        data, reports = restore_with_evidence(
+            proposed, refmap, doc.checkboxes, doc.ref_confidence, doc.segment_words()
+        )
         return Attempt(resp, data, reports, schema_ok=True)
 
     async def extract(self, layout: Layout) -> tuple[dict[str, Any], ValidationReport, str]:
         refmap = RefMap()
         doc = build_safe_document(layout, refmap)
         value_segments = sum(1 for s in doc.segments if s.kind != "label")
-        complexity = "complex" if value_segments > 60 else "routine"
+        # Measured policy (live eval, 12 docs): on densely filled forms mini almost always needed escalation, so smart
+        # routing cost mini+4o for 4o quality. Dense forms therefore start on 4o; sparse forms stay on mini.
+        complexity = "complex" if value_segments > DENSE_FORM_VALUE_SEGMENTS else "routine"
 
         first = await self._attempt(doc, refmap, RouteHint(complexity=complexity))  # type: ignore[arg-type]
         attempts = [first]
@@ -122,14 +143,15 @@ class Extractor:
                 r.status is FieldStatus.REJECTED_UNSUPPORTED for r in first.reports.values()
             ) or unmapped_evidence(doc, first.reports):
                 reason = "evidence_unmapped"
-        if reason and self.strategy == "smart":
+        first_model = first.response.model_alias if first.response else ""
+        if reason and self.strategy == "smart" and first_model == "mini":  # escalate only upward
             try:
                 attempts.append(
                     await self._attempt(doc, refmap, RouteHint(escalate=True, escalation_reason=reason))
                 )
             except ServiceError as exc:
                 log_event(logger, "escalation_failed", logging.WARNING, error_code=exc.code.value)
-        best = max(attempts, key=lambda a: a.score())
+        best = _select(attempts)
         if not best.schema_ok or best.data is None or best.reports is None:
             raise ServiceError(ErrorCode.PROVIDER_BAD_RESPONSE, "model output did not match the schema")
 
@@ -170,6 +192,12 @@ class Extractor:
                         "input_tokens": a.response.usage.input_tokens,
                         "output_tokens": a.response.usage.output_tokens,
                         "cost_status": a.response.usage.cost_status,
+                        # field paths + reason codes only (never values): explains why an attempt was escalated
+                        "rejected_fields": [
+                            f"{p}:{','.join(r.warnings)}"
+                            for p, r in (a.reports or {}).items()
+                            if r.status is FieldStatus.REJECTED_UNSUPPORTED
+                        ],
                     }
                     for a in attempts
                     if a.response

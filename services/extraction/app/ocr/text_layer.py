@@ -82,7 +82,12 @@ def replay_layout(data: bytes) -> Layout | None:
     path = REPLAY_DIR / f"{hashlib.sha256(data).hexdigest()}.json"
     if not path.exists():
         return None
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    layout = replay_layout_from_json(json.loads(path.read_text(encoding="utf-8")))
+    layout.source = "mock:replay"
+    return layout
+
+
+def replay_layout_from_json(raw: dict) -> Layout:
     pages = []
     for p in raw["pages"]:
         lines = [
@@ -91,7 +96,7 @@ def replay_layout(data: bytes) -> Layout | None:
         ]
         marks = [SelectionMark(m["selected"], Box(*m["box"]), m.get("confidence")) for m in p["marks"]]
         pages.append(Page(number=p["number"], lines=lines, marks=marks))
-    return Layout(pages=pages, source="mock:replay")
+    return Layout(pages=pages, source=raw.get("source", "replay"))
 
 
 def layout_to_json(layout: Layout) -> dict:

@@ -151,3 +151,20 @@ def test_blank_supplied_form_produces_no_value_references():
     m = RefMap()
     doc = build_safe_document(pdf_text_layout((REAL_FORMS / "283_raw.pdf").read_bytes()), m)
     assert len(m) == 0 and not any(c["selected"] for c in doc.checkboxes)
+
+
+def test_literal_words_allowed_only_when_visible_in_the_values_own_segment():
+    m = RefMap()
+    a, b = (
+        m.add("נתקלתי", RefKind.WORD, "ocr:p1s9", dedupe=False),
+        m.add("הברך", RefKind.WORD, "ocr:p1s9", dedupe=False),
+    )
+    job = m.add("גננת", RefKind.WORD, "ocr:p1s7", dedupe=False)
+    seg_words = {a: {"על"}, b: {"על"}, job: {"כאשר", "עבדתי", "ב"}}
+    prop = _proposal(
+        accidentDescription=f"{a} על {b}", jobType=f"כאשר עבדתי ב {job}", injuredBodyPart=f"{a} invented {b}"
+    )
+    data, rep = restore_with_evidence(prop, m, [], {}, seg_words)
+    assert data["accidentDescription"] == "נתקלתי על הברך"  # visible connector word kept
+    assert data["jobType"] == "גננת" and "trimmed_adjacent_label_text" in rep["jobType"].warnings
+    assert data["injuredBodyPart"] == "" and rep["injuredBodyPart"].status is FieldStatus.REJECTED_UNSUPPORTED

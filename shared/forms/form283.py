@@ -18,7 +18,7 @@ REF_RE = re.compile(r"\[\[([WDET])(\d{1,4})_([a-z0-9]{4})\]\]")
 CORE_LABELS = frozenset(
     """שם משפחה פרטי ת.ז. ת.ז מין זכר נקבה תאריך לידה כתובת רחוב תא דואר מס' בית כניסה דירה יישוב מיקוד טלפון קווי
     נייד סוג העבודה הפגיעה בשעה בתאריך מקום התאונה במפעל אחר נסיבות תאור האיבר שנפגע חתימה המבקש מילוי הטופס קבלת
-    בקופה יום חודש שנה כללית מאוחדת מכבי לאומית מהות אבחנות רפואיות""".split()
+    בקופה יום חודש שנה כללית מאוחדת מכבי לאומית מהות אבחנות רפואיות 283 בל/""".split()
 )
 
 
@@ -42,9 +42,26 @@ def is_template_token(page: int, text: str, cx: float, cy: float, tol: float = 2
     )
 
 
+def _norm_label(word: str) -> str:
+    """OCR engines differ: Hebrew gershayim/geresh vs ASCII quotes, trailing underscores, stray punctuation."""
+    return word.replace("״", '"').replace("׳", "'").replace("_", "").strip(".,:;()\"'")
+
+
+@lru_cache(maxsize=1)
+def _norm_labels() -> frozenset[str]:
+    return frozenset(_norm_label(w) for w in label_words())
+
+
 def is_label_word(word: str) -> bool:
-    w = word.strip(".,:;()\"'")
-    return bool(w) and (w in label_words() or word in label_words())
+    if word in label_words():
+        return True
+    w = _norm_label(word)
+    if not w:
+        return True  # pure punctuation
+    if len(w) == 1 and not w.isdigit():
+        return True  # single letters/marks (ת. / ז. / ✗ / misread checkbox marks) carry no personal data
+    labels = _norm_labels()
+    return w in labels or (("/" in w) and all(_norm_label(p) in labels for p in w.split("/") if p))
 
 
 # Field anchors: (label phrase, where the filled value usually is relative to the label in this RTL form)

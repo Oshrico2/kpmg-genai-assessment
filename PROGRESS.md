@@ -6,16 +6,19 @@ Status legend: ✅ done & verified · 🟡 partial · ⏳ pending · ⛔ needs o
 | Milestone | Status | Evidence |
 |---|---|---|
 | M0 setup & risk reduction | ✅ | private repo (Oshrico2), strict .gitignore, browser-memory PoC E2E incl. backend restart |
-| Part 1 extraction | ✅ offline / ⏳ live quality | 35-leaf schema test, PDF+JPG E2E, evidence check, mock eval |
-| Part 2 collection + review/confirm | ✅ offline / ⏳ live dialogue quality | tool-loop/state tests, 15 parallel users, E2E |
-| Part 2 Q&A + RAG | ✅ offline (mock index) / ⏳ live index | 324-record parser, scope filter tests, retrieval eval |
+| Part 1 extraction | ✅ offline + live measured | live exact-on-answerable 0.85 (12 docs, smart), 0.89 synthetic (4o) |
+| Part 2 collection + review/confirm | ✅ offline + live | live HE 8/8, EN 8/8 after fix; explicit confirmation enforced |
+| Part 2 Q&A + RAG | ✅ offline + live index | live hit@4 1.0, 0 wrong-scope results, grounded answers |
 | Gateway, routing, budget, observability | ✅ | unit/integration tests, metrics pages |
 | Docs, CI, Compose | ✅ written; CI see below | docs/, .github/workflows/ci.yml |
 
 ## Live Azure (owner-approved scopes only)
 - 2026-12-18: bounded preflight approved (≤5 calls) → **4 calls, 4/4 OK**: mini tool call, 4o json_schema, ADA-002
   1536-d, DI prebuilt-layout on a synthetic form. API version 2024-10-21. Cost: unknown (prices not verified).
-- ⛔ Not yet approved: live KB index (22 embedding calls), live extraction eval, live chat eval, model comparison.
+- 2026-12-18: Stage A+B approved (≤164 LLM/embedding, ≤14 OCR) → used 163 + 12 OCR: live index, extraction evals
+  (smart/mini_only/full_only), chat eval, targeted re-runs. Live UI smoke not run (budget used).
+- Live findings drove fixes: DI date/geresh/pre-printed-mark handling (0.46 → 0.85), inline reference legend for
+  collection (EN 2/8 → 8/8), measured routing policy (dense forms → 4o).
 
 ## Commands
 `make check` · `make e2e` · `make evals` · `make preflight` · `python scripts/secret_scan.py --all`
@@ -28,5 +31,8 @@ ZIP `Home-Assignment-GenAI-KPMG-caf77ef…zip` (project root, git-ignored); read
 - Blank-form label vocabulary committed (ADR-D) — owner may veto.
 - Docker not installed locally → Compose verified in CI only.
 
-## Next
-Owner approval for live index + live evals; calibrate live RAG threshold; run model comparison.
+## CI
+Latest run before live work: lint-test ✅, e2e ✅, docker ✅ (GitHub Actions).
+
+## Next (needs a new approval)
+Re-measure the post-comparison changes live; calibrate the RAG threshold on a larger labeled set; live UI smoke.

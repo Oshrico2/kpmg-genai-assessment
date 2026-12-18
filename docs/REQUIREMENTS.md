@@ -12,12 +12,12 @@ Mock evidence is never counted as live model quality.
 | G-01 | 4-day assessment, prioritized | milestones in `PROGRESS.md`; mandatory paths first | git history | pass |
 | G-02 | Native Azure OpenAI SDK only; no LangChain/frameworks | `services/ai_gateway/app/providers/azure.py` (`AsyncAzureOpenAI`); `requirements/*.txt` | dependency list; `test_azure_adapter_builds_native_payload_and_parses_tool_calls`; live preflight | pass |
 | G-03 | Use pre-deployed resources; credentials from email | `.env.example`, `scripts/azure_preflight.py` | config preflight OK; live preflight 4/4 (`docs/EVALUATION.md`) | pass |
-| P1-01 | OCR with Azure Document Intelligence (layout) | `services/extraction/app/ocr/azure_di.py` (`prebuilt-layout`, async) | `test_azure_di_normalize.py`; live preflight DI ✅ (synthetic form) | pass (live extraction eval pending) |
-| P1-02 | Azure OpenAI extracts fields → JSON | `extractor.py`, `prompts/extract_v1.md`, strict `json_schema` | integration tests; live json_schema ✅ | pass-mock / pending-live quality |
+| P1-01 | OCR with Azure Document Intelligence (layout) | `services/extraction/app/ocr/azure_di.py` (`prebuilt-layout`, async) | `test_azure_di_normalize.py`; live preflight; live eval on 12 docs (PDF+JPG) | pass |
+| P1-02 | Azure OpenAI extracts fields → JSON | `extractor.py`, `prompts/extract_v1.md`, strict `json_schema` | live eval: exact on answerable 0.85 (12 docs, smart), 0.89 synthetic (4o) — `docs/EVALUATION.md` | pass (measured) |
 | P1-03 | UI uploads PDF/JPG, displays JSON | `frontend/views/extraction.py` | `tests/e2e/test_extraction_browser.py` (PDF + JPG) | pass |
-| P1-04 | Hebrew or English forms | bilingual prompt; values kept in original language | `syn_he_*`, `syn_en_full` PDF/JPG tests & eval | pass-mock |
+| P1-04 | Hebrew or English forms | bilingual prompt; values kept in original language | `syn_he_*`, `syn_en_full` PDF/JPG tests; live eval incl. English-filled PDF/JPG | pass |
 | P1-05 | Missing/unextractable → "" | evidence check, `empty_no_evidence`, no defaults | `test_partial_form_leaves_missing_fields_empty`, blank form → 0 refs, false-fill metric | pass |
-| P1-06 | Method to validate accuracy & completeness | runtime validation report + `evals/runners/extraction_eval.py` with ground truth | `docs/EVALUATION.md`, reports | pass (method); live numbers pending |
+| P1-06 | Method to validate accuracy & completeness | runtime validation report + `evals/runners/extraction_eval.py` with ground truth | `docs/EVALUATION.md`, `evals/reports/live_summary.json` | pass (method + live measurement) |
 | P1-07 | Exact output JSON format | `shared/contracts/extraction.py` (strict, 35 leaves) | `test_canonical_schema_equals_readme_exactly_including_order` | pass |
 | P2-01 | Stateless microservice (FastAPI) | `services/chat` | `test_stateless_across_instances_restart_or_replica`; E2E backend restart | pass |
 | P2-02 | Many concurrent users efficiently | async I/O, pooled clients, semaphores | `test_parallel_users_are_isolated` (15 concurrent), E2E two browsers | pass |
@@ -38,8 +38,8 @@ Mock evidence is never counted as live model quality.
 | P2-17 | HMO card 9 digits | string, leading zeros | tests; E2E review shows `012345678` | pass |
 | P2-18 | Tier Gold/Silver/Bronze | enum + synonyms | tests | pass |
 | P2-19 | Review, correction, confirmation | `request_confirmation`, revision invalidation, button/affirmation gate, HMAC token | `test_correction_after_review_*`, `test_llm_confirmation_requires_explicit_user_approval`, E2E | pass |
-| P2-20 | LLM-managed collection, no hardcoded Q&A/form | native tools; read-only review card only | tool loop tests; out-of-order/multi-field cases | pass-mock (live dialogue quality pending) |
-| P2-21 | Answers by user's HMO & tier from KB | deterministic filter + cosine + citations + number check | `test_answers_only_from_users_hmo_and_tier`, retrieval eval (0 out-of-scope results) | pass-mock |
+| P2-20 | LLM-managed collection, no hardcoded Q&A/form | native tools; read-only review card only | live: HE out-of-order 8/8, EN cases 8/8 after fix, explicit confirmation enforced | pass (live, small sample) |
+| P2-21 | Answers by user's HMO & tier from KB | deterministic filter + cosine + citations + number check | live: hit@4 1.0, 0 wrong-HMO/tier results, grounded HE/EN answers with 80% | pass (live, small sample) |
 | P2-22 | All info + history passed each request | `ChatRequest.state` envelope | API contract + restart tests | pass |
 | S-01 | Source code via GitHub | private repo `Oshrico2/kpmg-genai-assessment` | `gh repo view` → PRIVATE; CI runs | pass |
 | S-02 | Setup and run instructions | `README.md`, `.env.example`, `Makefile`, Compose | fresh-clone instructions; CI docker smoke | pass |
@@ -51,7 +51,7 @@ Mock evidence is never counted as live model quality.
 | 1 | Microservice architecture | 3 FastAPI services + UI, separate Dockerfiles/health, internal-only Gateway; `docs/ARCHITECTURE.md`; restart/replica tests |
 | 2 | Technical proficiency (Azure OpenAI, data processing) | native SDKs, structured outputs, tools, embeddings, DI layout normalization, HTML table parsing; live preflight |
 | 3 | Prompt engineering & LLM use | 3 versioned prompts, reference legend, tool design, routing/escalation, grounding check (`docs/AI_DESIGN.md`) |
-| 4 | Code quality & organization | typed contracts, ruff lint+format, 131 tests, CI |
+| 4 | Code quality & organization | typed contracts, ruff lint+format, 133 tests + 5 E2E, CI |
 | 5 | User experience | bilingual RTL/LTR UI, review card, source chips, typed localized errors, E2E |
 | 6 | Performance & scalability | async, bounded concurrency, stateless replicas, 15-user parallel test, p50/p95 metrics |
 | 7 | Documentation | README + 10 docs incl. traceability, ADRs, demo guide |
@@ -64,11 +64,11 @@ Mock evidence is never counted as live model quality.
 |---|---|---|---|---|
 | E-01 | Privacy by design | `shared/privacy/*`, sanitizer, refs, guard | privacy tests, canary eval (0 leaks) | pass-mock |
 | E-02 | AI Gateway | `services/ai_gateway` | gateway API tests | pass |
-| E-03 | Smart routing + bounded escalation | `router.py`, extractor/orchestrator signals | router + escalation tests | pass (live comparison pending) |
+| E-03 | Smart routing + bounded escalation | `router.py`, extractor/orchestrator signals | live mini/4o/smart comparison → measured policy change | pass |
 | E-04 | Token/usage/cost controls | ledger, caps, usage, unknown-cost handling | budget/retry tests | pass |
-| E-05 | Metadata-filtered semantic RAG | `knowledge/`, `services/chat/app/rag.py` | retrieval eval | pass-mock (live index pending) |
+| E-05 | Metadata-filtered semantic RAG | `knowledge/`, `services/chat/app/rag.py` | live ADA-002 index (348 records) + live retrieval eval | pass (threshold calibration pending) |
 | E-06 | Observability | logs, metrics, dashboard | tests + page | pass |
 | E-07 | Tests + native evals | `tests/`, `evals/` | CI | pass |
-| E-08 | Docker Compose + CI | `docker-compose.yml`, `.github/workflows/ci.yml` | CI jobs | see PROGRESS (CI status) |
+| E-08 | Docker Compose + CI | `docker-compose.yml`, `.github/workflows/ci.yml` | CI: lint-test ✅ e2e ✅ docker ✅ | pass |
 | E-09 | Unified bilingual UI | `frontend/` | E2E | pass |
 | E-10 | Full documentation | `docs/` | — | pass |

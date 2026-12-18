@@ -214,11 +214,13 @@ async def retrieval_suite(app, gw, real: bool) -> dict:
                 "top_score": hits[0].score if hits else None,
             }
         )
-    oos = []
+    oos, oos_scores = [], []
     for q in OUT_OF_SCOPE:
         emb = await gw.embed(EmbeddingRequest(purpose=EmbeddingPurpose.QUERY, inputs=[q]))
         thr = orch.s.rag_threshold_live if emb.mode == "live" else orch.s.rag_threshold_mock
         oos.append(len(index.search(emb.vectors[0], hmo="maccabi", tier="gold", top_k=4, threshold=thr)) == 0)
+        raw = index.search(emb.vectors[0], hmo="maccabi", tier="gold", top_k=1, threshold=-1.0)
+        oos_scores.append(raw[0].score if raw else None)
     n = len(rows)
     return {
         "cases": rows,
@@ -227,6 +229,8 @@ async def retrieval_suite(app, gw, real: bool) -> dict:
         "wrong_hmo_or_tier_results": wrong_scope,
         "out_of_scope_no_evidence_rate": round(sum(oos) / len(oos), 4),
         "index_mode": index.mode,
+        "out_of_scope_top_scores": oos_scores,
+        "threshold_used": orch.s.rag_threshold_live if index.mode == "live" else orch.s.rag_threshold_mock,
     }
 
 
@@ -303,7 +307,9 @@ async def run(args) -> dict:
             provider=MockProvider(tap=lambda op, kw: captured.append(json.dumps(kw, ensure_ascii=False))),
         )
         gw = GatewayClient("http://gateway", transport=httpx.ASGITransport(app=gapp))
-    if args.real_kb:
+    if args.index_dir:
+        index_dir = Path(args.index_dir)
+    elif args.real_kb:
         index_dir = ROOT / "knowledge" / "index"
     else:
         index_dir = Path(tempfile.mkdtemp())
@@ -352,6 +358,7 @@ async def run(args) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--real-kb", action="store_true")
+    ap.add_argument("--index-dir", default="", help="explicit index directory (e.g. knowledge/index_live)")
     ap.add_argument("--live", action="store_true")
     ap.add_argument("--confirm-live", action="store_true")
     a = ap.parse_args()

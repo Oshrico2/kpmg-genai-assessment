@@ -30,6 +30,32 @@ SYN = ROOT / "evals" / "fixtures" / "ground_truth"
 PRIVATE = ROOT / "evals" / "private" / "ground_truth"
 
 
+OCR_CACHE = ROOT / "evals" / "private" / "ocr_cache"  # git-ignored; eval-only reuse of billed OCR results
+
+
+def _cached(data: bytes) -> bool:
+    import hashlib
+
+    return (OCR_CACHE / f"{hashlib.sha256(data).hexdigest()}.json").exists()
+
+
+async def _live_layout_cached(ocr, data: bytes):
+    """Reuse a previous live DI layout for the same bytes so strategy comparisons do not repeat billed OCR."""
+    import hashlib
+
+    from services.extraction.app.ocr.text_layer import layout_to_json, replay_layout_from_json
+
+    path = OCR_CACHE / f"{hashlib.sha256(data).hexdigest()}.json"
+    if path.exists():
+        return replay_layout_from_json(json.loads(path.read_text(encoding="utf-8"))), True
+    layout = await ocr.analyze(data)
+    OCR_CACHE.mkdir(parents=True, exist_ok=True)
+    payload = layout_to_json(layout)
+    payload["source"] = layout.source
+    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    return layout, False
+
+
 def cases(include_private: bool) -> list[tuple[str, Path, dict, bool]]:
     out = []
     for gt in sorted(SYN.glob("*.json")):
@@ -67,13 +93,19 @@ async def run(args) -> dict:
     extractor = Extractor(gw, MetricsStore("eval_extraction", "var/eval_metrics"), strategy=args.strategy)
     selected = cases(args.private)[: args.limit or None]
     per_doc, details, modes, latencies = [], [], set(), []
-    calls = tokens_in = tokens_out = 0
+    calls = tokens_in = tokens_out = ocr_calls = 0
     unknown_tokens = False
     for name, path, exp, private in selected:
         data = path.read_bytes()
         kind, _ = sniff_and_validate(data, max_bytes=10 * 1024 * 1024, max_pages=4)
         t0 = time.perf_counter()
-        layout = await (ocr.analyze(data) if args.live else ocr.analyze(data, kind))
+        if args.live:
+            if ocr_calls >= args.max_ocr and not _cached(data):
+                raise SystemExit(f"--max-ocr {args.max_ocr} reached; stopping safely (reports not written)")
+            layout, cached = await _live_layout_cached(ocr, data)
+            ocr_calls += 0 if cached else 1
+        else:
+            layout = await ocr.analyze(data, kind)
         form, report, mode = await extractor.extract(layout)
         latencies.append(round((time.perf_counter() - t0) * 1000))
         modes.add(mode)
@@ -102,6 +134,7 @@ async def run(args) -> dict:
                 "warnings": sorted({w for f in report.fields for w in f.warnings}),
                 "escalation_reason": report.model_route["escalation_reason"],
                 "attempt_models": [a["model_alias"] for a in report.model_route["attempts"]],
+                "attempt_rejections": [a.get("rejected_fields", []) for a in report.model_route["attempts"]],
                 # field paths only (never values) for wrong/missed — safe to persist
                 "errors": [
                     r["path"] + ":" + r["outcome"]
@@ -138,10 +171,27 @@ async def run(args) -> dict:
             "output_tokens": None if unknown_tokens else tokens_out,
         },
         "cases": details,
+        "_per_doc": per_doc,
     }
 
 
+def public_subset(report: dict) -> dict | None:
+    """Same run, synthetic cases only -> safe to commit (no supplied-document outcomes)."""
+    keep = [i for i, c in enumerate(report["cases"]) if not c["private"]]
+    if len(keep) == len(report["cases"]) or not keep:
+        return None
+    sub = {**report, "cases": [report["cases"][i] for i in keep], "sample_size": len(keep)}
+    sub["metrics"] = aggregate([report["_per_doc"][i] for i in keep])
+    sub["note"] = report["note"] + " (synthetic subset of a run that also included local supplied examples)"
+    return sub
+
+
 def write(report: dict, private: bool) -> Path:
+    if private:
+        sub = public_subset(report)
+        if sub:
+            write(sub, False)
+    report = {k: v for k, v in report.items() if k != "_per_doc"}
     base = ROOT / "evals" / "reports" / ("private" if private else "")
     if report["mode"] == "live" and not private:
         base = ROOT / "evals" / "reports" / "live"
@@ -184,6 +234,7 @@ def main() -> None:
     ap.add_argument("--confirm-live", action="store_true")
     ap.add_argument("--strategy", default="smart", choices=["smart", "mini_only", "full_only"])
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--max-ocr", type=int, default=0, help="hard cap on billed OCR calls in a live run")
     a = ap.parse_args()
     if a.live and not a.confirm_live:
         raise SystemExit(

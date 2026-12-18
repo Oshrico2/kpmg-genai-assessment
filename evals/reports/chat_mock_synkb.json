@@ -1,6 +1,6 @@
 {
  "suite": "chat",
- "run_at": "2026-12-18T10:24:59Z",
+ "run_at": "2026-12-18T10:52:26Z",
  "mode": "mock",
  "kb": "synthetic fixture",
  "note": "MOCK run: deterministic mock LLM and lexical mock embeddings. Shows the method and protocol correctness (state machine, scope filters, privacy), NOT model quality.",
@@ -67,5 +67,5 @@
   "provider_payload_canary_leaks": 0,
   "provider_calls_captured": 39
  },
- "duration_s": 0.18
+ "duration_s": 0.19
 }
