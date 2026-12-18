@@ -58,13 +58,20 @@ def show(v):
     return "—" if v is None else v  # 0 is a real value, only None means "no data"
 
 
-k = st.columns(6)
+def ms(v):
+    return "—" if v is None else f"{v:,.0f}"
+
+
+k = st.columns(4)
 k[0].metric(tr("Provider calls", "קריאות למודל"), calls.get("count", 0))
-k[1].metric("p50 · p95 ms", f"{show(calls.get('p50_ms'))} · {show(calls.get('p95_ms'))}")
-k[2].metric(tr("Input tokens", "טוקנים נכנסים"), show(calls.get("input_tokens")))
-k[5].metric(tr("Output tokens", "טוקנים יוצאים"), show(calls.get("output_tokens")))
+k[1].metric("p50 ms", ms(calls.get("p50_ms")))
+k[2].metric("p95 ms", ms(calls.get("p95_ms")))
+k[3].metric(tr("Escalations", "הסלמות"), calls.get("escalations", 0))
+k2 = st.columns(4)
+k2[0].metric(tr("Input tokens", "טוקנים נכנסים"), show(calls.get("input_tokens")))
+k2[1].metric(tr("Output tokens", "טוקנים יוצאים"), show(calls.get("output_tokens")))
 cost = calls.get("estimated_cost_usd")
-k[3].metric(
+k2[2].metric(
     tr("Est. cost (USD)", "עלות משוערת ($)"),
     f"{cost:.6f}" if cost is not None else tr("unknown", "לא ידוע"),
     help=tr(
@@ -72,7 +79,11 @@ k[3].metric(
         f"{calls.get('calls_with_unknown_cost', 0)} קריאות ללא מחירון מאומת",
     ),
 )
-k[4].metric(tr("Escalations", "הסלמות"), calls.get("escalations", 0))
+k2[3].metric(
+    tr("Live records", "רשומות חיות"),
+    modes.get("live", 0),
+    help=tr(f"mock records: {modes.get('mock', 0)}", f"רשומות mock: {modes.get('mock', 0)}"),
+)
 
 c1, c2 = st.columns(2)
 with c1:
@@ -104,6 +115,7 @@ with c2:
                 "p95_ms": summ.get("requests", {}).get("p95_ms"),
                 "errors": sum((summ.get("errors") or {}).values()),
                 "privacy_blocks": summ.get("privacy_blocks"),
+                "record_modes": ", ".join(f"{m}:{n}" for m, n in (summ.get("modes") or {}).items()) or "—",
             }
         )
     st.dataframe(rows, hide_index=True, use_container_width=True)

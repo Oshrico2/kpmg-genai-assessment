@@ -58,13 +58,13 @@ async def test_english_collection_review_confirm_and_qa(chat, capture):
 
 async def test_hebrew_multi_field_out_of_order(chat, capture):
     state = {}
-    for msg in ("מכבי זהב, מספר כרטיס 012345678", "קוראים לי יהודה טננהוים, בן 40, זכר", "ת.ז 000000018"):
+    for msg in ("מכבי זהב, מספר כרטיס 012345678", "קוראים לי עידו פרלמוטר, בן 40, זכר", "ת.ז 000000018"):
         code, body = await turn(chat, state, msg, locale="he")
         assert code == 200, body
         state = body["state"]
     assert state["phase"] == "review"
-    assert state["profile"]["firstName"] == "יהודה" and state["profile"]["lastName"] == "טננהוים"
-    assert "יהודה" not in capture.blob() and "טננהוים" not in capture.blob()
+    assert state["profile"]["firstName"] == "עידו" and state["profile"]["lastName"] == "פרלמוטר"
+    assert "עידו" not in capture.blob() and "פרלמוטר" not in capture.blob()
 
 
 async def test_correction_after_review_invalidates_and_requires_new_review(chat):

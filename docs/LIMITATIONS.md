@@ -1,22 +1,22 @@
 # Limitations and future work
 
 ## Live verification status (final)
-- Done (owner-approved, capped; 261 model/embedding + 16 OCR calls in total): preflight; live ADA-002 index; mini/4o/
-  smart comparison; error attribution; RAG calibration; unseen hold-out; live UI smoke test; final 15-document
-  extraction eval (0.912 exact on answerable); final chat eval (collection 0.963, hit@4 1.0, off-topic declined).
-- **Not re-measured after the last fixes** (budget used): the date-hint fix and all-4o routing were verified on 2 of the
-  3 supplied forms (29/30 each) — not on supplied ex3 or the 8 synthetic forms; the extraction tuning-set number
-  (0.888) predates them.
-- **Chat collection is not fully reliable:** the "invalid ID then corrected" English case passed once and failed once
-  (corrected ID not stored). Likely cause: two 9-digit references in context; now metered (`invalid_value`) but not
-  fixed. Mitigation in the product: the review step shows the missing field and the user can restate it.
-- **Retrieval:** ADA-002 in-scope and off-topic similarity scores overlap (0.79–0.89 vs 0.70–0.84); the threshold
-  (0.765) keeps all relevant answers, and off-topic questions are declined by the QA prompt + citation checks
-  (verified live on one off-topic question per run, small sample). Hit@1 0.70 (the right record is in the top 4).
-- **Remaining extraction errors:** OCR misreads of digits typed over a pre-printed mark (phones), occasional
-  signature false fills, false fills of section-5 medical fields on one synthetic form, a few body-part/job-type errors.
-- Small samples (15 forms, 5 live conversations per run, 34 retrieval questions); unseen forms use clean typed
-  "handwriting". Temperature 0 does not make Azure outputs fully deterministic. Costs unknown (prices not verified).
+- Done (owner-approved, capped; 308 model/embedding + 16 OCR calls in total): preflight, live index, model
+  comparison, error attribution, RAG calibration, unseen hold-out, live UI smoke test, final chat eval (round 4) and
+  the **final 15-document extraction eval of the final implementation (0.956 exact on answerable)**, plus a ×3 live
+  re-test of the ID-correction fix (corrected ID stored 3/3).
+- **Chat collection is not fully reliable:** in 1 of 3 repeats the model omitted age/HMO/tier given in multi-field
+  messages (the deterministic guard covers only 9-digit ID/card identifiers). It fails safe (no review until complete,
+  the assistant asks again) but costs the user an extra turn. Not fixed (out of the ID-fix scope).
+- The full chat suite (all 4 collection cases + retrieval + QA) was last run live in round 4, before the ID-correction
+  guards; only the failing case was re-run after them, and with a guard version that still parsed the inline legend
+  (fixed afterwards, regression-tested offline, not re-run live).
+- **Retrieval:** ADA-002 in-scope and off-topic similarity scores overlap; the threshold (0.765) keeps all relevant
+  answers and off-topic questions are declined by the QA step (verified live on one question per run). Hit@1 0.70.
+- **Remaining extraction errors:** section-5 medical-field false fills on two synthetic forms, OCR digit misreads over
+  pre-printed marks (phones), signature and entrance mapping errors, a few job-type/body-part errors.
+- Small samples (15 forms, few live conversations, 34 retrieval questions); unseen forms use clean typed
+  "handwriting"; temperature 0 does not make Azure outputs fully deterministic. Costs unknown (prices not verified).
 
 ## Known technical limitations
 - **Masking is best-effort.** Names that are frequent words, indirect identifiers and OCR errors are residual risks

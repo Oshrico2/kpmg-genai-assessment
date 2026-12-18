@@ -88,6 +88,7 @@ class TurnContext:
     applied_keys: set[str] = field(default_factory=set)  # idempotency within one request
     confirmed_now: bool = False
     reference_errors: int = 0  # objective "wrong reference" mistakes by the model (escalation signal)
+    current_tokens: set[str] = field(default_factory=set)  # refs minted from the LATEST user message only
 
 
 def parse_args(raw: str, allowed: set[str]) -> dict[str, Any]:
@@ -149,6 +150,36 @@ def _resolve(field_name: str, value: str, ctx: TurnContext) -> tuple[object | No
 EXPECTED_DIGITS = {"idNumber": "9", "cardNumber": "9", "age": "1-3"}
 
 
+def _digit_count(ctx: TurnContext, tok: str) -> int:
+    return sum(c.isdigit() for c in ctx.refmap.get(tok).original)
+
+
+def _stale_invalid_reference(
+    field_name: str, value: object, reason: str | None, ctx: TurnContext
+) -> dict | None:
+    """Deterministic guard: the model re-used an OLDER reference whose value already fails validation (e.g. the
+    rejected ID before the user's correction) while the latest message offers a fresh 9-digit reference."""
+    if field_name not in ("idNumber", "cardNumber") or not reason or not isinstance(value, str):
+        return None
+    toks = [f"[[{k}{n}_{x}]]" for k, n, x in TOKEN_RE.findall(value)]
+    if len(toks) != 1 or toks[0] in ctx.current_tokens or toks[0] not in ctx.refmap:
+        return None
+    candidates = sorted(
+        t
+        for t in ctx.current_tokens
+        if t in ctx.refmap and ctx.refmap.get(t).kind is RefKind.DIGITS and _digit_count(ctx, t) == 9
+    )
+    if not candidates:
+        return None
+    return {
+        "field": field_name,
+        "reason": "stale_invalid_reference",
+        "latest_message_references": candidates,
+        "hint": "this reference comes from an earlier message and is invalid; the user's latest message "
+        "contains new 9-digit reference(s) - use the one the user gave for this field",
+    }
+
+
 def _reference_hint(field_name: str, value: str, ctx: TurnContext) -> dict[str, Any] | None:
     """Value-free hint when the model probably picked the wrong reference (so it can retry correctly)."""
     if field_name not in EXPECTED_DIGITS or not isinstance(value, str):
@@ -208,6 +239,11 @@ def execute_collect_tool(name: str, raw_args: str, ctx: TurnContext, sign_fn) ->
             if key in ctx.applied_keys:  # duplicate call within this request: idempotent
                 continue
             value, reason = _resolve(f, v, ctx)
+            stale = _stale_invalid_reference(f, v, reason, ctx)
+            if stale:
+                ctx.reference_errors += 1
+                invalid.append(stale)
+                continue
             if reason:
                 item: dict[str, Any] = {"field": f, "reason": reason}
                 hint = _reference_hint(f, v, ctx)

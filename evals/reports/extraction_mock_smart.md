@@ -2,12 +2,12 @@
 
 _MOCK run: OCR from PDF text layer and a heuristic mapper instead of Azure OpenAI. Demonstrates the evaluation method; it is NOT a measurement of model accuracy. (synthetic subset of a run that also included local supplied examples)_
 
-- run: 2026-12-18T11:25:40Z, documents: 8, prompt: extract_v2
+- run: 2026-12-18T11:44:28Z, documents: 8, prompt: extract_v2
 - exact match on answerable fields: 0.8481 (134/158)
 - precision of non-empty predictions: 0.9178
 - recall / completeness: 0.8481
 - false-fill rate on blank fields: 0.0164 (2/122)
-- provider chat calls: 12, latency p50/p95 ms: 12/175
+- provider chat calls: 12, latency p50/p95 ms: 16/159
 
 | case | correct | missed | wrong | false fill | escalation |
 |---|---|---|---|---|---|

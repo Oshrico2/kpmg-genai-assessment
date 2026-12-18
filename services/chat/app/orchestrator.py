@@ -80,6 +80,53 @@ TEXT = {
 }
 
 
+ID_CUES = {"id", "ת.ז", "תז", 'ת"ז', "ת״ז", "זהות", "תעודת", "teudat"}
+CARD_CUES = {"card", "כרטיס", "הכרטיס"}
+
+
+def unapplied_labeled_identifiers(current: str, refmap: RefMap, state: ChatState) -> str | None:
+    """Find 9-digit references in the latest (sanitized) user message that are explicitly labelled as ID / card
+    (nearest cue within 6 words before), pass validation, and are NOT stored in the profile. Returns a value-free
+    validation note for the model, or None."""
+    current = current.split("\n(references:", 1)[
+        0
+    ]  # analyse the user's own text only, never the inline legend
+    words = re.findall(r"\[\[[WDET]\d+_[a-z0-9]{4}\]\]|[^\s,;:!?()]+", current)
+    notes = []
+    for i, w in enumerate(words):
+        if not TOKEN_RE.fullmatch(w) or w not in refmap:
+            continue
+        entry = refmap.get(w)
+        digits = "".join(c for c in entry.original if c.isdigit())
+        if entry.kind.value != "D" or len(digits) != 9:
+            continue
+        field_name = None
+        for back in range(1, 7):
+            if i - back < 0:
+                break
+            prev = words[i - back].lower().strip(".")
+            if TOKEN_RE.fullmatch(words[i - back]):
+                break  # a cue belongs to the nearest following reference only
+            if prev in CARD_CUES:
+                field_name = "cardNumber"
+                break
+            if prev in ID_CUES or prev.rstrip(".").endswith("ת.ז"):
+                field_name = "idNumber"
+                break
+        if not field_name:
+            continue
+        stored = getattr(state.profile, field_name)
+        if stored == digits or pv.check_field(field_name, digits).reason is not None:
+            continue
+        label = "ID number" if field_name == "idNumber" else "HMO card number"
+        notes.append(
+            f"VALIDATION (code): the user's latest message labels {w} (9 digits, passes validation) as the {label}, "
+            f"but the profile field {field_name} was not updated with it. If the user is providing or correcting "
+            f"this value, call update_user_profile with {field_name}={w} now."
+        )
+    return "\n".join(notes) or None
+
+
 def _with_inline_legend(text: str, refmap: RefMap) -> str:
     """Append a value-free note right after the message: which digit references have how many digits."""
     notes = []
@@ -242,8 +289,14 @@ class ChatOrchestrator:
         user_tokens.update(m.group(0) for m in TOKEN_RE.finditer(current))
         current = _with_inline_legend(current, refmap)
 
+        current_tokens = {m.group(0) for m in TOKEN_RE.finditer(current)}
         ctx = TurnContext(
-            state=state, refmap=refmap, raw_user_message=message, user_tokens=user_tokens, events=events
+            state=state,
+            refmap=refmap,
+            raw_user_message=message,
+            user_tokens=user_tokens,
+            events=events,
+            current_tokens=current_tokens,
         )
         context = {
             "phase": state.phase,
@@ -260,7 +313,10 @@ class ChatOrchestrator:
         ]
         protocol_errors = 0
         escalated = False
-        for round_no in range(MAX_COLLECT_ROUNDS):
+        guard_used = False
+        for round_no in range(MAX_COLLECT_ROUNDS + 1):  # +1 reserved for the deterministic validation guard
+            if round_no == MAX_COLLECT_ROUNDS and not guard_used:
+                break
             route = RouteHint()
             if protocol_errors and not escalated:
                 route, escalated = RouteHint(escalate=True, escalation_reason="tool_protocol_error"), True
@@ -275,6 +331,17 @@ class ChatOrchestrator:
             )
             resp = await self._call(req, refmap, state)
             if not resp.tool_calls:
+                pending = None if guard_used else unapplied_labeled_identifiers(current, refmap, state)
+                if pending:
+                    # Deterministic validation: a labelled, valid 9-digit identifier in the latest message was not
+                    # stored. Give the model ONE more round with the exact finding (it still makes the update).
+                    guard_used = True
+                    self.metrics.record(
+                        "tool", tool_name="validation_guard", tool_result="triggered", mode=self.mode
+                    )
+                    messages.append(Message(role="assistant", content=resp.content or ""))
+                    messages.append(Message(role="system", content=pending))
+                    continue
                 return self._restore_reply(resp.content or TEXT[locale]["rephrase"], refmap)
             messages.append(Message(role="assistant", content=resp.content, tool_calls=resp.tool_calls))
             allowed = {t.name for t in COLLECT_TOOLS}

@@ -18,7 +18,7 @@ independent services, Gateway is the only Azure OpenAI caller and is not exposed
 
 ## 3. Part 2 — chat (3 min)
 1. **Healthcare Chat**: type in Hebrew, out of order, several fields at once:
-   `מכבי זהב, מספר כרטיס 012345678` → `קוראים לי יהודה טננהוים, בן 40, זכר` → `ת.ז 000000018`.
+   `מכבי זהב, מספר כרטיס 012345678` → `קוראים לי עידו פרלמוטר, בן 40, זכר` → `ת.ז 000000018`.
 2. The read-only review card appears (rendered from browser memory). Correct by chat: `סליחה, אני בן 41` → review
    refreshes (revision bump). Confirm with the button (or "כן, הכול נכון").
 3. Ask `כמה הנחה יש על סתימות?` → answer with source chips (file · service · tier). Ask an out-of-scope question

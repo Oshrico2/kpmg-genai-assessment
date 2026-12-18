@@ -587,8 +587,221 @@
   "cost": "unknown (unit prices not verified)"
  },
  "cumulative_live": {
-  "llm_and_embedding_calls": 261,
-  "ocr_calls": 16,
-  "note": "preflight 4 (incl. 1 OCR) + A/B 163+12 OCR + round3 34+4 OCR + round4 60"
+  "llm_and_embedding_calls": 308,
+  "ocr_calls": 16
+ },
+ "final": {
+  "note": "FINAL implementation (extract_v2 + overlap-ranked hints + all-GPT-4o extraction routing; chat ID-correction guards)",
+  "extraction_15": {
+   "run_at": "2026-12-18T11:35:47Z",
+   "all": {
+    "exact_match_on_answerable": 0.9558,
+    "precision_nonempty": 0.9352,
+    "recall_nonempty": 0.9558,
+    "false_fill_rate": 0.0433,
+    "counts": {
+     "correct": 303,
+     "correct_empty": 199,
+     "wrong_value": 12,
+     "false_fill": 9,
+     "missed": 2
+    },
+    "denominators": {
+     "answerable_fields": 317,
+     "predicted_nonempty": 324,
+     "blank_fields": 208
+    }
+   },
+   "tuning12": {
+    "exact_match_on_answerable": 0.9478,
+    "precision_nonempty": 0.9219,
+    "recall_nonempty": 0.9478,
+    "false_fill_rate": 0.0468,
+    "counts": {
+     "correct": 236,
+     "correct_empty": 163,
+     "wrong_value": 12,
+     "false_fill": 8,
+     "missed": 1
+    },
+    "denominators": {
+     "answerable_fields": 249,
+     "predicted_nonempty": 256,
+     "blank_fields": 171
+    }
+   },
+   "unseen3": {
+    "exact_match_on_answerable": 0.9853,
+    "precision_nonempty": 0.9853,
+    "recall_nonempty": 0.9853,
+    "false_fill_rate": 0.027,
+    "counts": {
+     "correct": 67,
+     "missed": 1,
+     "correct_empty": 36,
+     "false_fill": 1,
+     "wrong_value": 0
+    },
+    "denominators": {
+     "answerable_fields": 68,
+     "predicted_nonempty": 68,
+     "blank_fields": 37
+    }
+   },
+   "per_field_errors": {
+    "address.entrance": {
+     "wrong_value": 0,
+     "missed": 2,
+     "false_fill": 0
+    },
+    "landlinePhone": {
+     "wrong_value": 1,
+     "missed": 0,
+     "false_fill": 0
+    },
+    "mobilePhone": {
+     "wrong_value": 3,
+     "missed": 0,
+     "false_fill": 0
+    },
+    "jobType": {
+     "wrong_value": 3,
+     "missed": 0,
+     "false_fill": 0
+    },
+    "accidentAddress": {
+     "wrong_value": 1,
+     "missed": 0,
+     "false_fill": 0
+    },
+    "injuredBodyPart": {
+     "wrong_value": 2,
+     "missed": 0,
+     "false_fill": 0
+    },
+    "signature": {
+     "wrong_value": 2,
+     "missed": 0,
+     "false_fill": 2
+    },
+    "medicalInstitutionFields.natureOfAccident": {
+     "wrong_value": 0,
+     "missed": 0,
+     "false_fill": 3
+    },
+    "medicalInstitutionFields.medicalDiagnoses": {
+     "wrong_value": 0,
+     "missed": 0,
+     "false_fill": 4
+    }
+   },
+   "error_attribution": {
+    "llm_error": 8,
+    "false_fill": 9,
+    "ocr_error": 6
+   },
+   "error_attribution_per_field": {
+    "accidentAddress": {
+     "llm_error": 1
+    },
+    "address.entrance": {
+     "llm_error": 2
+    },
+    "injuredBodyPart": {
+     "llm_error": 2
+    },
+    "jobType": {
+     "ocr_error": 2,
+     "llm_error": 1
+    },
+    "landlinePhone": {
+     "ocr_error": 1
+    },
+    "medicalInstitutionFields.medicalDiagnoses": {
+     "false_fill": 4
+    },
+    "medicalInstitutionFields.natureOfAccident": {
+     "false_fill": 3
+    },
+    "mobilePhone": {
+     "ocr_error": 3
+    },
+    "signature": {
+     "llm_error": 2,
+     "false_fill": 2
+    }
+   },
+   "routing": {
+    "gpt-4o_single_call": 15,
+    "escalations": 0
+   },
+   "chat_calls": 15,
+   "input_tokens": 64478,
+   "output_tokens": 5573,
+   "latency_ms": {
+    "p50": 2419,
+    "p95": 3683
+   }
+  },
+  "chat_id_correction_x3": {
+   "run_at": "2026-12-18T11:35:56Z",
+   "runs": [
+    {
+     "case": "en_invalid_then_fixed#1",
+     "fields_correct": 8,
+     "fields_expected": 8,
+     "wrong_or_missing_fields": [],
+     "reached_review": true
+    },
+    {
+     "case": "en_invalid_then_fixed#2",
+     "fields_correct": 5,
+     "fields_expected": 8,
+     "wrong_or_missing_fields": [
+      "age",
+      "hmo",
+      "tier"
+     ],
+     "reached_review": false
+    },
+    {
+     "case": "en_invalid_then_fixed#3",
+     "fields_correct": 8,
+     "fields_expected": 8,
+     "wrong_or_missing_fields": [],
+     "reached_review": true
+    }
+   ],
+   "idNumber_correct_runs": "3/3",
+   "validation_guard_triggered": 2,
+   "usage": {
+    "collection": {
+     "chat_calls": 32,
+     "embedding_calls": 0,
+     "input_tokens": 52361,
+     "output_tokens": 1262,
+     "models": {
+      "mini": 31,
+      "full": 1
+     },
+     "escalations": 1
+    }
+   }
+  }
+ },
+ "round5_budget": {
+  "approved_calls": 50,
+  "used": 47,
+  "by_model": {
+   "gpt-4o": 16,
+   "gpt-4o-mini": 31,
+   "ada-002": 0
+  },
+  "ocr_calls": 0,
+  "tokens": {
+   "input": 116839,
+   "output": 6835
+  },
+  "cost": "unknown (unit prices not verified)"
  }
 }

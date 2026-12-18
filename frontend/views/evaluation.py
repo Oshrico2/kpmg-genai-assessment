@@ -19,6 +19,88 @@ st.caption(
         "ופרוטוקול, לא איכות מודל.",
     )
 )
+SUMMARY = ROOT / "evals" / "reports" / "live_summary.json"
+if SUMMARY.exists():
+    summary = json.loads(SUMMARY.read_text(encoding="utf-8"))
+    final = summary.get("final")
+    if final:
+        st.subheader(
+            tr("Final live results (Azure, owner-approved runs)", "תוצאות סופיות חיות (Azure, ריצות מאושרות)")
+        )
+        st.caption(
+            final["note"]
+            + " · "
+            + tr("aggregates only — no extracted values", "נתונים מצטברים בלבד — ללא ערכים")
+        )
+        ex = final["extraction_15"]
+        cols = st.columns(4)
+        cols[0].metric(
+            tr("Exact on answerable (15 docs)", "התאמה בשדות עם ערך (15 מסמכים)"),
+            f"{ex['all']['exact_match_on_answerable']:.3f}",
+        )
+        cols[1].metric(tr("Precision", "דיוק"), f"{ex['all']['precision_nonempty']:.3f}")
+        cols[2].metric(tr("False-fill rate", "שיעור מילוי שגוי"), f"{ex['all']['false_fill_rate']:.1%}")
+        cols[3].metric(
+            tr("Unseen hold-out", "מסמכים שלא נראו"), f"{ex['unseen3']['exact_match_on_answerable']:.3f}"
+        )
+        st.dataframe(
+            [
+                {
+                    "split": k,
+                    "exact_on_answerable": v["exact_match_on_answerable"],
+                    "precision": v["precision_nonempty"],
+                    "false_fill_rate": v["false_fill_rate"],
+                    **v["counts"],
+                }
+                for k, v in (
+                    ("all (15)", ex["all"]),
+                    ("tuning (12)", ex["tuning12"]),
+                    ("unseen (3)", ex["unseen3"]),
+                )
+            ],
+            hide_index=True,
+            use_container_width=True,
+        )
+        st.markdown(tr("**Per-field errors and attribution**", "**שגיאות לפי שדה ושיוך**"))
+        attr = ex.get("error_attribution_per_field", {})
+        st.dataframe(
+            [
+                {"field": f, **c, "attribution": ", ".join(f"{k}:{n}" for k, n in attr.get(f, {}).items())}
+                for f, c in sorted(ex["per_field_errors"].items())
+            ],
+            hide_index=True,
+            use_container_width=True,
+        )
+        st.caption(
+            tr(
+                "OCR error = value not readable in the Document Intelligence output; otherwise mapping.",
+                "שגיאת OCR = הערך לא נקרא בפלט ה-OCR; אחרת שגיאת מיפוי.",
+            )
+        )
+        left, right = st.columns(2)
+        with left:
+            st.markdown(tr("**Routing and tokens**", "**ניתוב וטוקנים**"))
+            st.json(
+                {
+                    "routing": ex["routing"],
+                    "chat_calls": ex["chat_calls"],
+                    "input_tokens": ex["input_tokens"],
+                    "output_tokens": ex["output_tokens"],
+                    "latency_ms": ex["latency_ms"],
+                }
+            )
+        with right:
+            idfix = final.get("chat_id_correction_x3")
+            if idfix:
+                st.markdown(
+                    tr("**Chat: corrected-ID re-test (×3)**", "**צ׳אט: בדיקה חוזרת לתיקון ת״ז (×3)**")
+                )
+                st.dataframe(idfix["runs"], hide_index=True, use_container_width=True)
+        budget = {k: v for k, v in summary.items() if k.endswith("budget") or k == "cumulative_live"}
+        with st.expander(tr("Live usage ledger (all rounds)", "יומן שימוש חי (כל הסבבים)")):
+            st.json(budget)
+        st.divider()
+
 reports = sorted([*ROOT.glob("evals/reports/*.json"), *ROOT.glob("evals/reports/live/*.json")])
 if not reports:
     st.info(tr("No evaluation has been run yet — no data.", "טרם הורצה הערכה — אין נתונים."))

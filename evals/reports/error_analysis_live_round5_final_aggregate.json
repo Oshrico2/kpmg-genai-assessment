@@ -1,0 +1,42 @@
+{
+ "source_report": "extraction_live_smart_ROUND5.json",
+ "run_at": "2026-12-18T11:35:47Z",
+ "strategy": "smart",
+ "totals": {
+  "llm_error": 8,
+  "false_fill": 9,
+  "ocr_error": 6
+ },
+ "per_field": {
+  "accidentAddress": {
+   "llm_error": 1
+  },
+  "address.entrance": {
+   "llm_error": 2
+  },
+  "injuredBodyPart": {
+   "llm_error": 2
+  },
+  "jobType": {
+   "ocr_error": 2,
+   "llm_error": 1
+  },
+  "landlinePhone": {
+   "ocr_error": 1
+  },
+  "medicalInstitutionFields.medicalDiagnoses": {
+   "false_fill": 4
+  },
+  "medicalInstitutionFields.natureOfAccident": {
+   "false_fill": 3
+  },
+  "mobilePhone": {
+   "ocr_error": 3
+  },
+  "signature": {
+   "llm_error": 2,
+   "false_fill": 2
+  }
+ },
+ "method": "OCR error = ground-truth value not present in the cached DI output; otherwise LLM/mapping error"
+}

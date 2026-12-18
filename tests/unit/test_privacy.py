@@ -56,7 +56,7 @@ def test_token_has_no_value_material():
             "Hi, my name is Dana Rosenfeld, ID 000000018, card 123456789",
             ["Dana", "Rosenfeld", "000000018", "123456789"],
         ),
-        ("שלום, קוראים לי יהודה טננהוים, ת.ז 877524563, אני בן 30", ["יהודה", "טננהוים", "877524563"]),
+        ("שלום, קוראים לי עידו פרלמוטר, ת.ז 314159260, אני בן 30", ["עידו", "פרלמוטר", "314159260"]),
         (
             "I am Rose Smith, email rose.smith@example.com, phone 050-123-4567",
             ["Smith", "rose.smith", "050-123-4567"],

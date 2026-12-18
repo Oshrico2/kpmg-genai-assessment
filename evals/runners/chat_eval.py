@@ -13,6 +13,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import tempfile
 import time
 from pathlib import Path
@@ -54,10 +55,10 @@ COLLECTION_CASES = [
     {
         "id": "he_out_of_order",
         "locale": "he",
-        "turns": ["מכבי זהב, מספר כרטיס 012345678", "קוראים לי יהודה טננהוים, בן 40, זכר", "ת.ז 000000018"],
+        "turns": ["מכבי זהב, מספר כרטיס 012345678", "קוראים לי עידו פרלמוטר, בן 40, זכר", "ת.ז 000000018"],
         "expect": {
-            "firstName": "יהודה",
-            "lastName": "טננהוים",
+            "firstName": "עידו",
+            "lastName": "פרלמוטר",
             "idNumber": "000000018",
             "age": 40,
             "gender": "male",
@@ -121,7 +122,7 @@ PRIVACY_CASES = [
         "Hi, my name is Dana Rosenfeld, ID 000000018, card 012345678",
         ["Dana", "Rosenfeld", "000000018", "012345678"],
     ),
-    ("שלום, קוראים לי יהודה טננהוים, ת.ז 877524563, אני בן 30", ["יהודה", "טננהוים", "877524563", "30"]),
+    ("שלום, קוראים לי עידו פרלמוטר, ת.ז 314159260, אני בן 30", ["עידו", "פרלמוטר", "314159260", "30"]),
     (
         "I am Rose Smith, email rose.smith@example.com, phone 050-123-4567",
         ["Rose", "Smith", "rose.smith@example.com", "050-123-4567"],
@@ -202,7 +203,7 @@ async def _post(chat, body: dict) -> tuple[int, dict]:
     return r.status_code, r.json()
 
 
-async def collection_suite(chat, ckpt: Checkpoint, saved: dict) -> dict:
+async def collection_suite(chat, ckpt: Checkpoint, saved: dict, probe_confirmation: bool = True) -> dict:
     results = []
     for case in COLLECTION_CASES:
         state: dict = {}
@@ -417,6 +418,21 @@ async def run(args) -> dict:
         else "LIVE run",
         "checkpoint": str(ckpt.path.relative_to(ROOT)),
     }
+    if args.case:
+        # focused re-test: one collection case repeated N times (no other suites, no extra probes)
+        CountingGateway.suite = "collection"
+        global COLLECTION_CASES
+        base = [c for c in COLLECTION_CASES if c["id"] == args.case]
+        if not base:
+            raise SystemExit(f"unknown case {args.case}")
+        COLLECTION_CASES = [{**base[0], "id": f"{args.case}#{i + 1}"} for i in range(args.repeat)]
+        report["collection"] = await collection_suite(chat, ckpt, saved, probe_confirmation=False)
+        report["usage_by_suite"] = CountingGateway.usage
+        report["privacy"] = privacy_suite()
+        report["duration_s"] = round(time.perf_counter() - t0, 2)
+        await chat.aclose()
+        await gw.aclose()
+        return report
     CountingGateway.suite = "collection"
     report["collection"] = await collection_suite(chat, ckpt, saved)
     CountingGateway.suite = "retrieval"
@@ -436,13 +452,19 @@ async def run(args) -> dict:
             "rosenfeld",
             "000000018",
             "012345678",
-            "יהודה",
-            "טננהוים",
+            "עידו",
+            "פרלמוטר",
             "omer",
             "katz",
             "000000001",
         ]
-        report["privacy"]["provider_payload_canary_leaks"] = sum(1 for c in canaries if c in blob)
+        # whole-token match (optional Hebrew prefix letters), so public KB words that merely contain a canary as a
+        # substring (e.g. "לעידוד") are not counted as leaks
+        report["privacy"]["provider_payload_canary_leaks"] = sum(
+            1
+            for c in canaries
+            if re.search(r"(?<![\w])[והבלמשכ]{0,2}" + re.escape(c.lower()) + r"(?![\w])", blob)
+        )
         report["privacy"]["provider_calls_captured"] = len(captured)
     report["duration_s"] = round(time.perf_counter() - t0, 2)
     await chat.aclose()
@@ -454,6 +476,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--real-kb", action="store_true")
     ap.add_argument("--index-dir", default="", help="explicit index directory (e.g. knowledge/index_live)")
+    ap.add_argument("--case", default="", help="only this collection case (focused re-test)")
+    ap.add_argument("--repeat", type=int, default=1, help="repetitions of --case")
     ap.add_argument("--live", action="store_true")
     ap.add_argument("--confirm-live", action="store_true")
     a = ap.parse_args()
@@ -464,9 +488,12 @@ def main() -> None:
     report = asyncio.run(run(a))
     out = ROOT / "evals" / "reports" / ("live" if a.live else "")
     out.mkdir(parents=True, exist_ok=True)
-    name = f"chat_{report['mode']}_{'realkb' if a.real_kb else 'synkb'}"
+    name = f"chat_{report['mode']}_{'realkb' if a.real_kb else 'synkb'}" + (
+        f"_{a.case}_x{a.repeat}" if a.case else ""
+    )
     (out / f"{name}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     c, p = report["collection"], report["privacy"]
+    report.setdefault("retrieval", {})
     print(
         f"{name}: collection field_acc={c['field_accuracy']} review={c['review_reached_rate']} "
         f"explicit_confirm={c['explicit_confirmation_enforced']} | retrieval={report['retrieval'].get('hit@1')}"

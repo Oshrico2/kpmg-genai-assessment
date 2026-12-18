@@ -42,9 +42,13 @@ ZIP `Home-Assignment-GenAI-KPMG-caf77ef…zip` (project root, git-ignored); read
   date-hint fix verified on ex1/ex2 (23→29/30 each); routing → all extraction on GPT-4o (mini escalated 6/6).
   Final chat: collection 0.963, review 3/4, hit@4 1.0, 0 wrong-scope, off-topic declined.
 
+- 2026-12-18 round 5 (approved 50, used 47, 0 OCR): ID-correction fix (stale-reference rule + post-turn validation
+  guard, regression tests with mutation check); final 15-doc extraction 0.956 (unseen 0.985, false-fill 4.3%, all
+  GPT-4o single call); ID re-test ×3: corrected ID stored 3/3 (1 run had an unrelated multi-field omission);
+  dashboards verified on final live metrics; sanitization check added to CI.
+
 ## CI
 Latest run before live work: lint-test ✅, e2e ✅, docker ✅ (GitHub Actions).
 
 ## Next (needs a new approval)
-Re-run all 15 documents with the date-hint fix + all-4o routing (≈ 15 calls, OCR cached); diagnose and fix the
-"corrected ID" collection failure, then re-run the collection suite (≈ 35 calls).
+Full live chat suite after the ID guards (≈ 37 calls); address multi-field omission in collection if desired.

@@ -6,7 +6,74 @@
 > documents and the supplied assignment examples only. Small samples: read them as evidence of behavior, not as
 > statistically robust accuracy.
 
-## Final results (round 4 — owner-approved 60 calls, all used; 0 new OCR)
+## Final results (round 5 — final implementation; owner-approved 50 calls, 47 used, 0 OCR)
+
+Both evaluation scripts were dry-run on their exact live code path against a mock Gateway (cached OCR) before any
+billed call — the dry run caught and fixed a crash in the focused re-test mode — and persist every case to
+`evals/private/checkpoints/*.jsonl`.
+
+### Document extraction — 15 documents, final implementation
+`extract_v2` + overlap-ranked layout hints + **every form routed to GPT-4o in one call**.
+
+| Set | Docs | Exact on answerable | Precision | Recall | False-fill (false positives) | Missed |
+|---|---|---|---|---|---|---|
+| **All** | 15 | **0.956** (303/317) | **0.935** (303/324) | 0.956 | 4.3% (9/208) | 2 |
+| Tuning set | 12 | 0.948 (236/249) | 0.922 | 0.948 | 4.7% (8/171) | 1 |
+| Unseen hold-out | 3 | 0.985 (67/68) | 0.985 | 0.985 | 2.7% (1/37) | 1 |
+
+Progression on all 15 documents: 0.912 (round 4) → **0.956**. Blank form: all 35 fields empty.
+
+**Per-field errors and attribution** (23 total: 8 mapping, 6 OCR, 9 false fills;
+`evals/reports/error_analysis_live_round5_final_aggregate.json`):
+
+| Field | Wrong | Missed | False fill | Attribution |
+|---|---|---|---|---|
+| medicalInstitutionFields.medicalDiagnoses / natureOfAccident | 0 | 0 | 7 | false fills on the synthetic HE/EN full forms (section 5 is empty there) |
+| mobilePhone | 3 | 0 | 0 | OCR (typed digit over a pre-printed caret-0) |
+| jobType | 3 | 0 | 0 | 2 OCR, 1 mapping |
+| signature | 2 | 0 | 2 | mapping |
+| injuredBodyPart | 2 | 0 | 0 | mapping |
+| address.entrance | 0 | 2 | 0 | mapping (new misses; likely the cautious "entrance" prompt rule) |
+| landlinePhone, accidentAddress | 1 + 1 | 0 | 0 | OCR, mapping |
+| dates, names, ID, DOB, address (other columns), description, checkboxes | 0 | 0 | 0 | — |
+
+**Routing performance.** 15/15 documents → GPT-4o, one call each, 0 escalations, 0 mini attempts.
+**Tokens:** 15 calls, 64,478 input / 5,573 output (≈ 4.3k input per document; round 4 needed 85,651 input incl. mini
+attempts), latency p50 2.4 s / p95 3.7 s.
+
+### Chat — ID-correction fix, live re-test (focused case repeated ×3)
+Case: "age 130" (invalid) → "ID 123456789" (invalid checksum) → "sorry, age 30 and ID 000000018" → "Clalit silver,
+card 000000001".
+
+| Run | Fields | ID stored correctly | Review reached |
+|---|---|---|---|
+| 1 | 8/8 | ✅ | ✅ |
+| 2 | 5/8 (age, HMO, tier missing) | ✅ | ❌ |
+| 3 | 8/8 | ✅ | ✅ |
+
+The corrected ID was stored in **3/3** runs (before: failed in 1 of 2 live runs); the deterministic validation guard
+fired 2× across the runs and the stale-reference rule escalated once. *Afterwards* the browser E2E suite exposed a
+guard bug (it also parsed the inline reference legend, which could attribute a "card" cue to the wrong reference);
+it was fixed with a regression test. For this conversation the bug could only duplicate a note for the same field,
+so the 3/3 result stands, but the corrected guard version itself has **not** been exercised live (3 calls left). Run 2 shows a **different** intermittent model
+omission (age/HMO/tier from multi-field messages) — out of the scope of this fix; the profile stays incomplete and
+the assistant asks for the missing fields, so it fails safe. Usage: 32 calls (31 mini, 1 GPT-4o escalation),
+52,361 input / 1,262 output tokens.
+
+### Dashboards (verified on the real final data, no extra calls)
+The stack was started in mock mode with the Gateway reading the round-5 live metrics: the AI Observability page shows
+47 live calls (GPT-4o 16 / mini 31), route reasons (`extract:complex` 15, `collect_user:routine` 31,
+`escalation:tool_protocol_error` 1), 116,839 / 6,835 tokens, p50 1.4 s / p95 2.7 s, cost "unknown", and the record
+mode per service. The Evaluation page shows the final results panel (split metrics, per-field errors with
+attribution, routing, tokens, ID re-test) from `evals/reports/live_summary.json`. Screenshots:
+`docs/screenshots/dashboard_*.png`. `scripts/check_sanitized.py` (also in CI) verifies that no ground-truth value or
+test identity appears in any metrics file or report, and that no supplied-form value appears in any tracked file.
+
+### Round-5 usage
+47/50 calls: GPT-4o 16, GPT-4o mini 31; 0 OCR. Tokens 116,839 input / 6,835 output. Cumulative project live usage:
+308 model/embedding calls + 16 OCR calls. Costs unknown (prices not verified).
+
+## Round 4 results (history — superseded by round 5 above)
 
 Evaluation scripts were first dry-run through their exact live code path against a mock Gateway (cached OCR, no
 billable calls) and persist every case to `evals/private/checkpoints/*.jsonl` as it completes.
@@ -246,7 +313,7 @@ IVF, flu vaccine, physiotherapy, MRI).
 
 ## Software tests
 
-`make check`: 135 offline unit/integration tests. `make e2e`: 5 Playwright browser tests (two isolated users, rerun
+`make check`: 140 offline unit/integration tests. `make e2e`: 5 Playwright browser tests (two isolated users, rerun
 stability, correction/confirm, backend restart mid-conversation, reload clears, HTML escaping, PDF/JPG upload).
 CI runs both plus a Docker Compose build and smoke test.
 

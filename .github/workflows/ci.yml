@@ -28,6 +28,8 @@ jobs:
         run: ruff check . && ruff format --check .
       - name: Secret / sensitive-path scan (all tracked files)
         run: python scripts/secret_scan.py --all
+      - name: No personal values in dashboard sources / supplied-form values in tracked files
+        run: python scripts/check_sanitized.py
       - name: Unit + integration tests (offline)
         run: pytest -q
       - name: Offline evals (mock, synthetic fixtures)
