@@ -1,0 +1,14 @@
+[client]
+toolbarMode = "viewer"
+showSidebarNavigation = true
+
+[browser]
+gatherUsageStats = false
+
+[server]
+headless = true
+enableXsrfProtection = true
+maxUploadSize = 10
+
+[theme]
+primaryColor = "#00338d"

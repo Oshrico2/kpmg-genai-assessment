@@ -41,13 +41,28 @@ if modes and set(modes) == {"mock"}:
         )
     )
 
-k = st.columns(5)
+
+def bar_table(counts: dict, label: str) -> None:
+    total = max(counts.values()) if counts else 1
+    st.dataframe(
+        pd.DataFrame([{label: k, "calls": v} for k, v in sorted(counts.items(), key=lambda kv: -kv[1])]),
+        hide_index=True,
+        use_container_width=True,
+        column_config={
+            "calls": st.column_config.ProgressColumn("calls", min_value=0, max_value=total, format="%d")
+        },
+    )
+
+
+def show(v):
+    return "—" if v is None else v  # 0 is a real value, only None means "no data"
+
+
+k = st.columns(6)
 k[0].metric(tr("Provider calls", "קריאות למודל"), calls.get("count", 0))
-k[1].metric("p50 / p95 ms", f"{calls.get('p50_ms') or '—'} / {calls.get('p95_ms') or '—'}")
-k[2].metric(
-    tr("Tokens in / out", "טוקנים נכנס/יוצא"),
-    f"{calls.get('input_tokens') or '—'} / {calls.get('output_tokens') or '—'}",
-)
+k[1].metric("p50 · p95 ms", f"{show(calls.get('p50_ms'))} · {show(calls.get('p95_ms'))}")
+k[2].metric(tr("Input tokens", "טוקנים נכנסים"), show(calls.get("input_tokens")))
+k[5].metric(tr("Output tokens", "טוקנים יוצאים"), show(calls.get("output_tokens")))
 cost = calls.get("estimated_cost_usd")
 k[3].metric(
     tr("Est. cost (USD)", "עלות משוערת ($)"),
@@ -63,7 +78,7 @@ c1, c2 = st.columns(2)
 with c1:
     st.subheader(tr("Model distribution", "התפלגות מודלים"))
     if calls.get("by_model"):
-        st.bar_chart(pd.Series(calls["by_model"], name="calls"))
+        bar_table(calls["by_model"], "model")
     else:
         st.caption(tr("no data", "אין נתונים"))
     st.subheader(tr("Route reasons", "סיבות ניתוב"))
@@ -75,7 +90,7 @@ with c1:
 with c2:
     st.subheader(tr("Calls by purpose", "קריאות לפי מטרה"))
     if calls.get("by_purpose"):
-        st.bar_chart(pd.Series(calls["by_purpose"], name="calls"))
+        bar_table(calls["by_purpose"], "purpose")
     else:
         st.caption(tr("no data", "אין נתונים"))
     st.subheader(tr("Errors & privacy blocks", "שגיאות וחסימות פרטיות"))
@@ -87,7 +102,7 @@ with c2:
                 "service": name,
                 "requests": summ.get("requests", {}).get("count"),
                 "p95_ms": summ.get("requests", {}).get("p95_ms"),
-                "errors": summ.get("errors"),
+                "errors": sum((summ.get("errors") or {}).values()),
                 "privacy_blocks": summ.get("privacy_blocks"),
             }
         )

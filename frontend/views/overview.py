@@ -35,7 +35,7 @@ with c2:
 
 st.subheader(tr("Architecture", "ארכיטקטורה"))
 st.graphviz_chart("""
-digraph G { rankdir=LR; node [shape=box, style="rounded,filled", fillcolor="#eef3ff", color="#00338d", fontname="Arial"];
+digraph G { rankdir=TB; nodesep=0.5; node [shape=box, style="rounded,filled", fillcolor="#eef3ff", color="#00338d", fontname="Arial", fontsize=16]; edge [fontsize=12];
  UI [label="Streamlit UI :8501"]; B [label="Browser chat memory (JS)"]; EX [label="Extraction :8001"];
  CH [label="Chat (stateless) :8002"]; GW [label="AI Gateway :8003 (internal)"]; DI [label="Azure Document Intelligence"];
  AO [label="Azure OpenAI: GPT-4o mini / GPT-4o / ADA-002"]; KB [label="Local KB index (NumPy)"];

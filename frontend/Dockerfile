@@ -4,6 +4,7 @@ WORKDIR /app
 COPY requirements/frontend.txt requirements/
 RUN pip install -r requirements/frontend.txt
 COPY frontend/ frontend/
+COPY .streamlit/ .streamlit/
 COPY evals/reports/ evals/reports/
 RUN useradd -m -u 10001 app
 USER app
