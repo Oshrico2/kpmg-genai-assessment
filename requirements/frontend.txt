@@ -1,3 +1,4 @@
 streamlit==1.68.0
 httpx==0.29.0
 pydantic==2.14.4
+pandas==3.1.2

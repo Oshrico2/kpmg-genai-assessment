@@ -1,0 +1,84 @@
+# Local-only stack. Published ports bind to loopback; the AI Gateway is NOT published (internal network only).
+# Each service receives only the credentials it needs. Default AI_MODE=mock (no keys, no cost).
+name: kpmg-genai
+
+x-common: &common
+  restart: unless-stopped
+  networks: [internal]
+
+services:
+  ai_gateway:
+    <<: *common
+    build: { context: ., dockerfile: services/ai_gateway/Dockerfile }
+    environment:
+      AI_MODE: ${AI_MODE:-mock}
+      ENABLE_LIVE_AZURE: ${ENABLE_LIVE_AZURE:-false}
+      AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT:-}
+      AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:-}
+      AZURE_OPENAI_API_VERSION: ${AZURE_OPENAI_API_VERSION:-}
+      AZURE_OPENAI_CHAT_MINI_DEPLOYMENT: ${AZURE_OPENAI_CHAT_MINI_DEPLOYMENT:-}
+      AZURE_OPENAI_CHAT_FULL_DEPLOYMENT: ${AZURE_OPENAI_CHAT_FULL_DEPLOYMENT:-}
+      AZURE_OPENAI_EMBEDDINGS_DEPLOYMENT: ${AZURE_OPENAI_EMBEDDINGS_DEPLOYMENT:-}
+      AZURE_OPENAI_EMBEDDINGS_ENDPOINT: ${AZURE_OPENAI_EMBEDDINGS_ENDPOINT:-}
+      AZURE_OPENAI_EMBEDDINGS_API_KEY: ${AZURE_OPENAI_EMBEDDINGS_API_KEY:-}
+      LIVE_MAX_REQUESTS: ${LIVE_MAX_REQUESTS:-0}
+      LIVE_MAX_ESTIMATED_COST_USD: ${LIVE_MAX_ESTIMATED_COST_USD:-}
+      PRICE_MINI_INPUT_PER_1M: ${PRICE_MINI_INPUT_PER_1M:-}
+      PRICE_MINI_OUTPUT_PER_1M: ${PRICE_MINI_OUTPUT_PER_1M:-}
+      PRICE_FULL_INPUT_PER_1M: ${PRICE_FULL_INPUT_PER_1M:-}
+      PRICE_FULL_OUTPUT_PER_1M: ${PRICE_FULL_OUTPUT_PER_1M:-}
+      PRICE_EMBEDDINGS_PER_1M: ${PRICE_EMBEDDINGS_PER_1M:-}
+      GATEWAY_INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:-}
+      USAGE_LEDGER_PATH: /app/var/ledger/usage_ledger.json
+      METRICS_DIR: /app/var/metrics
+    volumes: [gateway_var:/app/var]
+
+  extraction:
+    <<: *common
+    build: { context: ., dockerfile: services/extraction/Dockerfile }
+    depends_on: { ai_gateway: { condition: service_healthy } }
+    environment:
+      AI_MODE: ${AI_MODE:-mock}
+      ENABLE_LIVE_AZURE: ${ENABLE_LIVE_AZURE:-false}
+      AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT: ${AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT:-}
+      AZURE_DOCUMENT_INTELLIGENCE_API_KEY: ${AZURE_DOCUMENT_INTELLIGENCE_API_KEY:-}
+      AZURE_DOCUMENT_INTELLIGENCE_API_VERSION: ${AZURE_DOCUMENT_INTELLIGENCE_API_VERSION:-}
+      AZURE_DOCUMENT_INTELLIGENCE_MODEL_ID: ${AZURE_DOCUMENT_INTELLIGENCE_MODEL_ID:-prebuilt-layout}
+      LIVE_MAX_OCR_REQUESTS: ${LIVE_MAX_OCR_REQUESTS:-0}
+      GATEWAY_URL: http://ai_gateway:8003
+      GATEWAY_INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:-}
+      METRICS_DIR: /app/var/metrics
+    ports: ["127.0.0.1:8001:8001"]
+
+  chat:
+    <<: *common
+    build: { context: ., dockerfile: services/chat/Dockerfile }
+    depends_on: { ai_gateway: { condition: service_healthy } }
+    environment:
+      GATEWAY_URL: http://ai_gateway:8003
+      GATEWAY_INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:-}
+      CHAT_CORS_ORIGINS: ${CHAT_CORS_ORIGINS:-http://localhost:8501,http://127.0.0.1:8501}
+      CHAT_STATE_SECRET: ${CHAT_STATE_SECRET:-}
+      KNOWLEDGE_INDEX_DIR: /app/knowledge/index
+      METRICS_DIR: /app/var/metrics
+    volumes: ["./knowledge/index:/app/knowledge/index:ro"]
+    ports: ["127.0.0.1:8002:8002"]
+
+  frontend:
+    <<: *common
+    build: { context: ., dockerfile: frontend/Dockerfile }
+    depends_on: { extraction: { condition: service_healthy }, chat: { condition: service_healthy } }
+    environment:
+      EXTRACTION_URL: http://extraction:8001
+      CHAT_INTERNAL_URL: http://chat:8002
+      CHAT_PUBLIC_URL: ${CHAT_PUBLIC_URL:-http://localhost:8002}
+      GATEWAY_URL: http://ai_gateway:8003
+      GATEWAY_INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:-}
+    volumes: ["./evals/reports:/app/evals/reports:ro"]
+    ports: ["127.0.0.1:8501:8501"]
+
+networks:
+  internal: {}
+
+volumes:
+  gateway_var: {}

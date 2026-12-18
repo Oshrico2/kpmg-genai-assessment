@@ -224,3 +224,15 @@ async def test_reply_and_metrics_contain_no_raw_values(chat, tmp_path, chat_sett
     for secret in ("Dana", "Rosenfeld", ID, CARD):
         assert secret not in text
     assert re.search(r'"kind": "tool"', text)
+
+
+async def test_common_word_names_do_not_cause_false_privacy_blocks(chat, capture):
+    """Regression: a last name like "User" also appears in the static prompt; must not block, must not leak."""
+    state = {}
+    for msg in ("My name is Test User, female, 30, ID 000000018", "Maccabi gold, card 012345678"):
+        code, body = await turn(chat, state, msg)
+        assert code == 200, body
+        state = body["state"]
+    assert state["profile"]["lastName"] == "User" and state["phase"] == "review"
+    dynamic = [m for _, kw in capture.calls for m in kw.get("messages", []) if m["role"] != "system"]
+    assert not any("user" in (m.get("content") or "").lower().split() for m in dynamic if m["role"] == "user")

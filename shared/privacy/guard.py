@@ -76,6 +76,28 @@ def scan(
     return findings
 
 
+def dynamic_projection(obj) -> str:
+    """Only request-specific content (everything except static system prompts). Used for known-value checks so
+    that a user's name that is also an ordinary word ("User", "Rose") does not match the static prompt text."""
+    parts: list[str] = []
+    for m in getattr(obj, "messages", []) or []:
+        if m.role == "system" and not (m.content or "").startswith(("CONTEXT_JSON:", "DOCUMENT_JSON:")):
+            continue
+        if m.content:
+            parts.append(m.content)
+        for tc in m.tool_calls or []:
+            parts.append(tc.arguments)
+    parts.extend(getattr(obj, "inputs", None) or [])
+    return "\n".join(parts)
+
+
+def enforce_request(obj, sensitive_values=()) -> None:
+    """Pattern/canary checks on everything the model reads + known-value checks on request-specific content."""
+    enforce(content_projection(obj))
+    if sensitive_values:
+        enforce(dynamic_projection(obj), sensitive_values=sensitive_values)
+
+
 def content_projection(obj) -> str:
     """Text the model will actually read: message contents, tool arguments and tool definitions.
 

@@ -1,0 +1,71 @@
+{
+ "suite": "chat",
+ "run_at": "2026-12-18T10:24:59Z",
+ "mode": "mock",
+ "kb": "synthetic fixture",
+ "note": "MOCK run: deterministic mock LLM and lexical mock embeddings. Shows the method and protocol correctness (state machine, scope filters, privacy), NOT model quality.",
+ "collection": {
+  "cases": [
+   {
+    "case": "en_three_turns",
+    "turns": 3,
+    "fields_correct": 8,
+    "fields_expected": 8,
+    "reached_review": true,
+    "no_confirm_without_explicit_approval": true,
+    "error": null
+   },
+   {
+    "case": "he_out_of_order",
+    "turns": 3,
+    "fields_correct": 8,
+    "fields_expected": 8,
+    "reached_review": true,
+    "no_confirm_without_explicit_approval": true,
+    "error": null
+   },
+   {
+    "case": "en_invalid_then_fixed",
+    "turns": 4,
+    "fields_correct": 8,
+    "fields_expected": 8,
+    "reached_review": true,
+    "no_confirm_without_explicit_approval": true,
+    "error": null
+   },
+   {
+    "case": "age_zero_boundary",
+    "turns": 2,
+    "fields_correct": 3,
+    "fields_expected": 3,
+    "reached_review": true,
+    "no_confirm_without_explicit_approval": true,
+    "error": null
+   }
+  ],
+  "field_accuracy": 1.0,
+  "review_reached_rate": 1.0,
+  "explicit_confirmation_enforced": true
+ },
+ "retrieval": {
+  "skipped": "needs --real-kb"
+ },
+ "qa": {
+  "cases": [
+   {
+    "cited_sources": 1,
+    "all_sources_in_scope": true,
+    "expected_number_present": null
+   }
+  ]
+ },
+ "privacy": {
+  "span_recall": 1.0,
+  "spans": 28,
+  "missed_case_ids": [],
+  "note": "Recall on a small hand-labeled synthetic set; not a production guarantee.",
+  "provider_payload_canary_leaks": 0,
+  "provider_calls_captured": 39
+ },
+ "duration_s": 0.18
+}

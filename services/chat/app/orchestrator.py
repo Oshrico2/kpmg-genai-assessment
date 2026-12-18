@@ -513,20 +513,23 @@ class ChatOrchestrator:
         ]
 
     # ------------------------------------------------------------------ egress
-    def _origin_guard(self, serialized: str, refmap: RefMap, state: ChatState) -> None:
+    def _origin_guard(self, req, refmap: RefMap, state: ChatState) -> None:
         p = state.profile
         sensitive = [v for v in (p.firstName, p.lastName, p.idNumber, p.cardNumber) if v]
         # Digit/e-mail refs are always sensitive; free-text word refs were masked by policy (some only because of
         # capitalization), so they are not re-checked here to avoid false blocks on public KB words.
         sensitive += [e.original for e in refmap.entries() if e.kind.value in ("D", "E")]
         try:
-            guard.enforce(serialized, sensitive_values=sensitive)
+            if isinstance(req, str):
+                guard.enforce(req, sensitive_values=sensitive)
+            else:
+                guard.enforce_request(req, sensitive_values=sensitive)
         except guard.PrivacyBlockedError as exc:
             self.metrics.record("privacy_block", privacy_categories=exc.categories, mode=self.mode)
             raise
 
     async def _call(self, req: GatewayChatRequest, refmap: RefMap, state: ChatState):
-        self._origin_guard(guard.content_projection(req), refmap, state)
+        self._origin_guard(req, refmap, state)
         resp = await self.gateway.chat(req)
         self.mode = resp.mode
         return resp

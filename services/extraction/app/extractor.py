@@ -97,7 +97,7 @@ class Extractor:
             if (e.kind is RefKind.DIGITS and len(e.original) >= 4)
             or (e.kind is RefKind.WORD and len(e.original) >= 3 and not vocab.is_allowed(e.original))
         ]
-        guard.enforce(guard.content_projection(req), sensitive_values=sensitive)
+        guard.enforce_request(req, sensitive_values=sensitive)
         resp = await self.gateway.chat(req)
         proposed = _parse(resp.content)
         if proposed is None:

@@ -1,0 +1,142 @@
+{
+ "suite": "chat",
+ "run_at": "2026-12-18T10:25:00Z",
+ "mode": "mock",
+ "kb": "supplied (local)",
+ "note": "MOCK run: deterministic mock LLM and lexical mock embeddings. Shows the method and protocol correctness (state machine, scope filters, privacy), NOT model quality.",
+ "collection": {
+  "cases": [
+   {
+    "case": "en_three_turns",
+    "turns": 3,
+    "fields_correct": 8,
+    "fields_expected": 8,
+    "reached_review": true,
+    "no_confirm_without_explicit_approval": true,
+    "error": null
+   },
+   {
+    "case": "he_out_of_order",
+    "turns": 3,
+    "fields_correct": 8,
+    "fields_expected": 8,
+    "reached_review": true,
+    "no_confirm_without_explicit_approval": true,
+    "error": null
+   },
+   {
+    "case": "en_invalid_then_fixed",
+    "turns": 4,
+    "fields_correct": 8,
+    "fields_expected": 8,
+    "reached_review": true,
+    "no_confirm_without_explicit_approval": true,
+    "error": null
+   },
+   {
+    "case": "age_zero_boundary",
+    "turns": 2,
+    "fields_correct": 3,
+    "fields_expected": 3,
+    "reached_review": true,
+    "no_confirm_without_explicit_approval": true,
+    "error": null
+   }
+  ],
+  "field_accuracy": 1.0,
+  "review_reached_rate": 1.0,
+  "explicit_confirmation_enforced": true
+ },
+ "retrieval": {
+  "cases": [
+   {
+    "query_id": "maccabi:gold:dentel_services",
+    "hit@1": true,
+    "hit@4": true,
+    "top_score": 0.2397
+   },
+   {
+    "query_id": "clalit:bronze:dentel_services",
+    "hit@1": true,
+    "hit@4": true,
+    "top_score": 0.5795
+   },
+   {
+    "query_id": "meuhedet:silver:alternative_services",
+    "hit@1": true,
+    "hit@4": true,
+    "top_score": 0.2028
+   },
+   {
+    "query_id": "maccabi:silver:optometry_services",
+    "hit@1": true,
+    "hit@4": true,
+    "top_score": 0.4567
+   },
+   {
+    "query_id": "clalit:gold:pragrency_services",
+    "hit@1": true,
+    "hit@4": true,
+    "top_score": 0.6136
+   },
+   {
+    "query_id": "meuhedet:gold:workshops_services",
+    "hit@1": true,
+    "hit@4": true,
+    "top_score": 0.3846
+   },
+   {
+    "query_id": "maccabi:bronze:communication_clinic_services",
+    "hit@1": true,
+    "hit@4": true,
+    "top_score": 0.236
+   },
+   {
+    "query_id": "clalit:silver:optometry_services",
+    "hit@1": true,
+    "hit@4": true,
+    "top_score": 0.3098
+   },
+   {
+    "query_id": "meuhedet:bronze:dentel_services",
+    "hit@1": true,
+    "hit@4": true,
+    "top_score": 0.5771
+   },
+   {
+    "query_id": "maccabi:gold:pragrency_services",
+    "hit@1": true,
+    "hit@4": true,
+    "top_score": 0.4796
+   }
+  ],
+  "hit@1": 1.0,
+  "hit@4": 1.0,
+  "wrong_hmo_or_tier_results": 0,
+  "out_of_scope_no_evidence_rate": 1.0,
+  "index_mode": "mock"
+ },
+ "qa": {
+  "cases": [
+   {
+    "cited_sources": 1,
+    "all_sources_in_scope": true,
+    "expected_number_present": true
+   },
+   {
+    "cited_sources": 1,
+    "all_sources_in_scope": true,
+    "expected_number_present": true
+   }
+  ]
+ },
+ "privacy": {
+  "span_recall": 1.0,
+  "spans": 28,
+  "missed_case_ids": [],
+  "note": "Recall on a small hand-labeled synthetic set; not a production guarantee.",
+  "provider_payload_canary_leaks": 0,
+  "provider_calls_captured": 54
+ },
+ "duration_s": 0.2
+}

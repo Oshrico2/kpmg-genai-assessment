@@ -1,0 +1,17 @@
+.git
+.venv
+.env
+.env.*
+**/__pycache__
+var/
+.assignment_source/
+*.zip
+KPMG_*
+phase1_data/*.pdf
+phase2_data/*.html
+evals/private/
+evals/reports/private/
+evals/reports/live/
+.idea/
+.pytest_cache/
+.ruff_cache/
