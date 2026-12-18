@@ -67,12 +67,18 @@ putting the age reference into `idNumber`).
 1. *Stale invalid reference:* if the model sets `idNumber`/`cardNumber` from an older message's reference whose value
    fails validation while the latest message contains fresh 9-digit reference(s), the tool rejects it as
    `stale_invalid_reference` listing the latest-message references (tokens only) → same-turn retry + one escalation.
-2. *Post-turn validation guard:* before a collection turn ends, code checks the sanitized latest message for 9-digit
-   references labelled as ID/card (cue within 6 words: "ID", "ת.ז", "זהות" / "card", "כרטיס") that pass validation but
-   were not stored, and gives the model one bounded extra round with a value-free validation note. The model still
-   performs the update; if it does not, the value is never stored and review is not reached (fail safe).
-Regression tests reproduce both failure modes with a scripted model (`tests/integration/test_chat_id_correction.py`);
-disabling either layer makes them fail.
+2. *Post-turn validation guard:* before a collection turn ends, code checks the user's own text in the sanitized latest
+   message (never the inline legend) for every explicit, valid value that was not stored — HMO/tier/gender words
+   (tier only with a tier cue or next to an HMO name, so "כסף" = money is ignored), an age reference with an age cue
+   ("age", "גיל", "בן"/"בת", "years old"), ID/card references with their nearest cue ("ID", "ת.ז", "זהות" / "card",
+   "כרטיס"). Negated mentions ("not Maccabi") and conflicting values are left to the model. It gives the model ONE
+   bounded extra round with a value-free note listing all such fields (normalized enum names, opaque references).
+   The model still performs the update; if it does not, the profile stays incomplete, review is not reached and the
+   assistant asks again (fail safe). Added for the ID-correction failure and generalized after a live multi-field
+   omission (age/HMO/tier dropped from one message).
+Regression tests reproduce the failure modes with a scripted model (`tests/integration/test_chat_id_correction.py`,
+`tests/integration/test_chat_multifield.py`: stale reuse, omission, multi-field omission, stubborn model, correction
+during review, detection rules); disabling either layer makes them fail.
 
 The LLM decides what to ask and when (any order, several fields per message, corrections); the server never runs a
 question script. A **Confirm** button sends a typed `confirm` event with the shown revision (stale revisions refused).

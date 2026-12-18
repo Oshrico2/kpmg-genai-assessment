@@ -158,10 +158,11 @@ def test_guard_ignores_inline_legend_and_binds_cue_to_nearest_reference():
         f"ת.ז {t['id']}, מכבי זהב, מספר כרטיס {t['card']}\n"
         f"(references: {t['id']}=9 digits, {t['card']}=9 digits)"
     )
-    assert unapplied_labeled_identifiers(text, m, state) is None
+    note = unapplied_labeled_identifiers(text, m, state) or ""
+    assert "idNumber" not in note and "cardNumber" not in note  # stored identifiers are never re-flagged
     state2 = ChatState()
     note = unapplied_labeled_identifiers(f"card {t['card']} and ID {t['id']}", m, state2)
-    lines = note.splitlines()
+    lines = [ln for ln in note.splitlines() if ln.startswith("- ")]
     assert len(lines) == 2
     assert any(t["card"] in ln and "cardNumber" in ln and "idNumber" not in ln for ln in lines)
     assert any(t["id"] in ln and "idNumber" in ln and "cardNumber" not in ln for ln in lines)

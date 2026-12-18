@@ -96,6 +96,23 @@ if SUMMARY.exists():
                     tr("**Chat: corrected-ID re-test (×3)**", "**צ׳אט: בדיקה חוזרת לתיקון ת״ז (×3)**")
                 )
                 st.dataframe(idfix["runs"], hide_index=True, use_container_width=True)
+        chat_final = final.get("chat_full_suite")
+        if chat_final:
+            st.markdown(
+                tr(
+                    "**Chat — full live suite (final implementation)**",
+                    "**צ׳אט — סוויטה חיה מלאה (מימוש סופי)**",
+                )
+            )
+            col = chat_final["collection"]
+            cc = st.columns(4)
+            cc[0].metric(tr("Profile field accuracy", "דיוק שדות פרופיל"), f"{col['field_accuracy']:.3f}")
+            cc[1].metric(tr("Review reached", "הגיעו לסקירה"), f"{col['review_reached_rate']:.0%}")
+            cc[2].metric(tr("Guard recoveries", "שחזורי ולידציה"), col["validation_guard_recoveries"])
+            cc[3].metric("Retrieval hit@4", chat_final["retrieval"]["hit@4"])
+            st.dataframe(col["cases"], hide_index=True, use_container_width=True)
+            st.dataframe(chat_final["qa"], hide_index=True, use_container_width=True)
+            st.caption(chat_final["note"])
         budget = {k: v for k, v in summary.items() if k.endswith("budget") or k == "cumulative_live"}
         with st.expander(tr("Live usage ledger (all rounds)", "יומן שימוש חי (כל הסבבים)")):
             st.json(budget)

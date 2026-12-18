@@ -1,6 +1,6 @@
 {
  "suite": "extraction",
- "run_at": "2026-12-18T11:44:28Z",
+ "run_at": "2026-12-18T12:01:40Z",
  "mode": "mock",
  "strategy": "smart",
  "prompt_version": "extract_v2",
@@ -170,7 +170,7 @@
  },
  "latency_ms": {
   "p50": 16,
-  "p95": 159
+  "p95": 142
  },
  "provider": {
   "chat_calls": 12,

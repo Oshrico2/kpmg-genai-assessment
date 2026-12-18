@@ -38,7 +38,7 @@ Mock evidence is never counted as live model quality.
 | P2-17 | HMO card 9 digits | string, leading zeros | tests; E2E review shows `012345678` | pass |
 | P2-18 | Tier Gold/Silver/Bronze | enum + synonyms | tests | pass |
 | P2-19 | Review, correction, confirmation | `request_confirmation`, revision invalidation, button/affirmation gate, HMAC token | `test_correction_after_review_*`, `test_llm_confirmation_requires_explicit_user_approval`, E2E | pass |
-| P2-20 | LLM-managed collection, no hardcoded Q&A/form | native tools; read-only review card only; code-side validation guards | live: field accuracy 0.963 (round 4); ID correction 3/3 after fix; 1/3 repeats omitted multi-field values (fails safe) | partial (live, small sample) |
+| P2-20 | LLM-managed collection, no hardcoded Q&A/form | native tools; read-only review card only; code-side validation guards (model still performs every update) | final live suite: 27/27 fields, 4/4 reviews, 3 guard recoveries; `test_chat_multifield.py` | pass (live, small sample) |
 | P2-21 | Answers by user's HMO & tier from KB | deterministic filter + cosine + citations + number check | live: hit@4 1.0, 0 wrong-HMO/tier results, grounded HE/EN answers with 80% | pass (live, small sample) |
 | P2-22 | All info + history passed each request | `ChatRequest.state` envelope | API contract + restart tests | pass |
 | S-01 | Source code via GitHub | private repo `Oshrico2/kpmg-genai-assessment` | `gh repo view` → PRIVATE; CI runs | pass |
@@ -51,7 +51,7 @@ Mock evidence is never counted as live model quality.
 | 1 | Microservice architecture | 3 FastAPI services + UI, separate Dockerfiles/health, internal-only Gateway; `docs/ARCHITECTURE.md`; restart/replica tests |
 | 2 | Technical proficiency (Azure OpenAI, data processing) | native SDKs, structured outputs, tools, embeddings, DI layout normalization, HTML table parsing; live preflight |
 | 3 | Prompt engineering & LLM use | 3 versioned prompts, reference legend, tool design, routing/escalation, grounding check (`docs/AI_DESIGN.md`) |
-| 4 | Code quality & organization | typed contracts, ruff lint+format, 140 tests + 5 E2E, CI |
+| 4 | Code quality & organization | typed contracts, ruff lint+format, 144 tests + 5 E2E, CI |
 | 5 | User experience | bilingual RTL/LTR UI, review card, source chips, typed localized errors, E2E |
 | 6 | Performance & scalability | async, bounded concurrency, stateless replicas, 15-user parallel test, p50/p95 metrics |
 | 7 | Documentation | README + 10 docs incl. traceability, ADRs, demo guide |

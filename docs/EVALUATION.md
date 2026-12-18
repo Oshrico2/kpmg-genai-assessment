@@ -6,7 +6,28 @@
 > documents and the supplied assignment examples only. Small samples: read them as evidence of behavior, not as
 > statistically robust accuracy.
 
-## Final results (round 5 — final implementation; owner-approved 50 calls, 47 used, 0 OCR)
+## Final chat results (round 6 — final implementation; owner-approved 40 calls, all used)
+
+Full live chat suite after the multi-field validation guard (dry-run first on the live code path; every case
+checkpointed). GPT-4o mini, live ADA-002 index, threshold 0.765.
+
+| Check | Result |
+|---|---|
+| Collection field accuracy | **1.000 (27/27)** — EN 3-turn 8/8, HE out-of-order 8/8, EN invalid→corrected 8/8, age 0 3/3 |
+| Review reached | **4/4** |
+| Missing-field recovery | validation guard fired **3×**; the model applied the dropped values each time |
+| Validation | 8 invalid values rejected by code (e.g. age 130, ID checksum) — none stored |
+| Corrections | invalid→corrected ID and age stored (8/8) |
+| Explicit confirmation (ambiguous "hmm ok maybe" never confirms) | ✅ 4/4 |
+| Retrieval hit@1 / hit@4; results outside the user's HMO/tier | 0.70 / **1.00**; **0** |
+| Grounded Q&A (HE + EN fillings) | ✅ cited the correct in-scope record, 80% present |
+| Off-topic Q&A | **not executed** — the budget cap was reached (the model used one extra search-tool embedding); verified live in rounds 3 and 4 |
+| Usage | 40 calls (mini 35, ADA-002 5, 0 escalations); collection 48,650 in / 1,245 out, QA 3,362 / 97, retrieval 142 |
+
+Single run per case (small sample): the guard makes omissions recoverable and fail-safe, but this is not a statistical
+reliability guarantee.
+
+## Final results (round 5 — final extraction; owner-approved 50 calls, 47 used, 0 OCR)
 
 Both evaluation scripts were dry-run on their exact live code path against a mock Gateway (cached OCR) before any
 billed call — the dry run caught and fixed a crash in the focused re-test mode — and persist every case to
@@ -55,18 +76,18 @@ The corrected ID was stored in **3/3** runs (before: failed in 1 of 2 live runs)
 fired 2× across the runs and the stale-reference rule escalated once. *Afterwards* the browser E2E suite exposed a
 guard bug (it also parsed the inline reference legend, which could attribute a "card" cue to the wrong reference);
 it was fixed with a regression test. For this conversation the bug could only duplicate a note for the same field,
-so the 3/3 result stands, but the corrected guard version itself has **not** been exercised live (3 calls left). Run 2 shows a **different** intermittent model
+so the 3/3 result stands. The corrected (and generalized) guard was exercised live in round 6 (fired 3×, see above). Run 2 shows a **different** intermittent model
 omission (age/HMO/tier from multi-field messages) — out of the scope of this fix; the profile stays incomplete and
 the assistant asks for the missing fields, so it fails safe. Usage: 32 calls (31 mini, 1 GPT-4o escalation),
 52,361 input / 1,262 output tokens.
 
 ### Dashboards (verified on the real final data, no extra calls)
-The stack was started in mock mode with the Gateway reading the round-5 live metrics: the AI Observability page shows
-47 live calls (GPT-4o 16 / mini 31), route reasons (`extract:complex` 15, `collect_user:routine` 31,
-`escalation:tool_protocol_error` 1), 116,839 / 6,835 tokens, p50 1.4 s / p95 2.7 s, cost "unknown", and the record
-mode per service. The Evaluation page shows the final results panel (split metrics, per-field errors with
+The stack was started in mock mode (no Azure calls) with the Gateway reading the final implementation's live metrics
+(rounds 5–6 merged): the AI Observability page shows 87 live calls (GPT-4o 16 / mini 66 / ADA-002 5), route reasons
+(`extract:complex` 15, `collect_user:routine` 63, `qa:routine` 3, `escalation:tool_protocol_error` 1),
+168,993 / 8,177 tokens, p50 1.3 s / p95 2.6 s, cost "unknown", and the record mode per service. The Evaluation page shows the final results panel (split metrics, per-field errors with
 attribution, routing, tokens, ID re-test) from `evals/reports/live_summary.json`. Screenshots:
-`docs/screenshots/dashboard_*.png`. `scripts/check_sanitized.py` (also in CI) verifies that no ground-truth value or
+`docs/screenshots/dashboard_*.png` (incl. `dashboard_evaluation_chat.png`). `scripts/check_sanitized.py` (also in CI) verifies that no ground-truth value or
 test identity appears in any metrics file or report, and that no supplied-form value appears in any tracked file.
 
 ### Round-5 usage
@@ -313,7 +334,7 @@ IVF, flu vaccine, physiotherapy, MRI).
 
 ## Software tests
 
-`make check`: 140 offline unit/integration tests. `make e2e`: 5 Playwright browser tests (two isolated users, rerun
+`make check`: 144 offline unit/integration tests. `make e2e`: 5 Playwright browser tests (two isolated users, rerun
 stability, correction/confirm, backend restart mid-conversation, reload clears, HTML escaping, PDF/JPG upload).
 CI runs both plus a Docker Compose build and smoke test.
 

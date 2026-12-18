@@ -47,8 +47,12 @@ ZIP `Home-Assignment-GenAI-KPMG-caf77ef…zip` (project root, git-ignored); read
   GPT-4o single call); ID re-test ×3: corrected ID stored 3/3 (1 run had an unrelated multi-field omission);
   dashboards verified on final live metrics; sanitization check added to CI.
 
+- 2026-12-18 round 6 (approved 40, used 40): multi-field validation guard (all explicit fields; negation/conflict
+  aware; regression + mutation tests). Full live chat suite: 27/27 fields, 4/4 reviews, 3 guard recoveries,
+  hit@4 1.0, 0 wrong-scope, grounded QA; off-topic QA not executed (budget). Dashboards updated on final live data.
+
 ## CI
 Latest run before live work: lint-test ✅, e2e ✅, docker ✅ (GitHub Actions).
 
 ## Next (needs a new approval)
-Full live chat suite after the ID guards (≈ 37 calls); address multi-field omission in collection if desired.
+Repeat the live chat suite for reliability statistics (≈ 40 calls per run).

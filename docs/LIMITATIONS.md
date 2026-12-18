@@ -5,12 +5,11 @@
   comparison, error attribution, RAG calibration, unseen hold-out, live UI smoke test, final chat eval (round 4) and
   the **final 15-document extraction eval of the final implementation (0.956 exact on answerable)**, plus a ×3 live
   re-test of the ID-correction fix (corrected ID stored 3/3).
-- **Chat collection is not fully reliable:** in 1 of 3 repeats the model omitted age/HMO/tier given in multi-field
-  messages (the deterministic guard covers only 9-digit ID/card identifiers). It fails safe (no review until complete,
-  the assistant asks again) but costs the user an extra turn. Not fixed (out of the ID-fix scope).
-- The full chat suite (all 4 collection cases + retrieval + QA) was last run live in round 4, before the ID-correction
-  guards; only the failing case was re-run after them, and with a guard version that still parsed the inline legend
-  (fixed afterwards, regression-tested offline, not re-run live).
+- **Chat collection:** the final full live suite reached 27/27 fields and 4/4 reviews; the validation guard recovered
+  dropped values 3×. Each case ran once (small sample). Names are not covered by the guard (masked words have no
+  reliable label); a dropped name is recovered by the assistant asking again. A model that ignores the guard note fails
+  safe (incomplete profile, no review), at the cost of an extra user turn.
+- The off-topic Q&A check was not executed in the final run (budget cap); it was verified live in rounds 3 and 4.
 - **Retrieval:** ADA-002 in-scope and off-topic similarity scores overlap; the threshold (0.765) keeps all relevant
   answers and off-topic questions are declined by the QA step (verified live on one question per run). Hit@1 0.70.
 - **Remaining extraction errors:** section-5 medical-field false fills on two synthetic forms, OCR digit misreads over

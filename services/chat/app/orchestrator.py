@@ -82,49 +82,100 @@ TEXT = {
 
 ID_CUES = {"id", "ת.ז", "תז", 'ת"ז', "ת״ז", "זהות", "תעודת", "teudat"}
 CARD_CUES = {"card", "כרטיס", "הכרטיס"}
+AGE_CUES_BEFORE = {"age", "aged", "גיל", "בגיל", "הגיל", "בן", "בת", "i'm", "im", "am"}
+AGE_CUES_AFTER = {"years", "year", "yrs", "old", "שנים", "שנה"}
+TIER_CUES = {"tier", "plan", "level", "membership", "מסלול", "במסלול", "רמת", "ביטוח"}
+GENDER_WORDS = {"male", "female", "man", "woman", "זכר", "נקבה", "גבר", "אישה", "אשה"}
+NEGATIONS = {"not", "no", "isn't", "never", "לא", "אינני", "איני", "אינו"}
 
 
-def unapplied_labeled_identifiers(current: str, refmap: RefMap, state: ChatState) -> str | None:
-    """Find 9-digit references in the latest (sanitized) user message that are explicitly labelled as ID / card
-    (nearest cue within 6 words before), pass validation, and are NOT stored in the profile. Returns a value-free
-    validation note for the model, or None."""
-    current = current.split("\n(references:", 1)[
-        0
-    ]  # analyse the user's own text only, never the inline legend
-    words = re.findall(r"\[\[[WDET]\d+_[a-z0-9]{4}\]\]|[^\s,;:!?()]+", current)
-    notes = []
+def _plain(word: str) -> str:
+    return word.lower().strip(".'\"״׳")
+
+
+def unapplied_user_values(current: str, refmap: RefMap, state: ChatState) -> str | None:
+    """Deterministic validation after a collection turn.
+
+    Detects values the user explicitly gave in the latest (sanitized) message — HMO / tier / gender words, an age
+    reference with an age cue, ID / card references with their cue — that pass validation but were NOT stored. Skips
+    negated mentions ("not Maccabi") and fields with conflicting values. Returns a value-free note (normalized enum
+    names and opaque references only) listing every such field, or None."""
+    text = current.split("\n(references:", 1)[0]  # the user's own text only, never the inline legend
+    words = re.findall(r"\[\[[WDET]\d+_[a-z0-9]{4}\]\]|[^\s,;:!?()]+", text)
+    found: dict[str, set[str]] = {}
+
+    def negated(i: int) -> bool:  # only the immediately preceding word ("not maccabi", "לא מכבי")
+        return i > 0 and _plain(words[i - 1]) in NEGATIONS
+
+    def near(i: int, cues: set[str], before: int, after: int) -> bool:
+        idx = [*range(max(0, i - before), i), *range(i + 1, min(len(words), i + 1 + after))]
+        return any(_plain(words[j]) in cues for j in idx)
+
     for i, w in enumerate(words):
-        if not TOKEN_RE.fullmatch(w) or w not in refmap:
+        if TOKEN_RE.fullmatch(w):
+            if w not in refmap or refmap.get(w).kind.value != "D":
+                continue
+            digits = "".join(c for c in refmap.get(w).original if c.isdigit())
+            if len(digits) == 9:
+                field_name = None
+                for back in range(1, 7):  # nearest cue before, never across another reference
+                    if i - back < 0 or TOKEN_RE.fullmatch(words[i - back]):
+                        break
+                    prev = _plain(words[i - back])
+                    if prev in CARD_CUES:
+                        field_name = "cardNumber"
+                        break
+                    if prev in ID_CUES or prev.endswith("ת.ז"):
+                        field_name = "idNumber"
+                        break
+                if field_name and pv.check_field(field_name, digits).reason is None:
+                    if getattr(state.profile, field_name) != digits:
+                        found.setdefault(field_name, set()).add(w)
+            elif 1 <= len(digits) <= 3 and (near(i, AGE_CUES_BEFORE, 2, 0) or near(i, AGE_CUES_AFTER, 0, 2)):
+                if pv.check_age(digits).reason is None and state.profile.age != int(digits):
+                    found.setdefault("age", set()).add(w)
             continue
-        entry = refmap.get(w)
-        digits = "".join(c for c in entry.original if c.isdigit())
-        if entry.kind.value != "D" or len(digits) != 9:
+        if negated(i):
             continue
-        field_name = None
-        for back in range(1, 7):
-            if i - back < 0:
-                break
-            prev = words[i - back].lower().strip(".")
-            if TOKEN_RE.fullmatch(words[i - back]):
-                break  # a cue belongs to the nearest following reference only
-            if prev in CARD_CUES:
-                field_name = "cardNumber"
-                break
-            if prev in ID_CUES or prev.rstrip(".").endswith("ת.ז"):
-                field_name = "idNumber"
-                break
-        if not field_name:
+        lw = _plain(w)
+        hmo = pv.check_field("hmo", lw)
+        if hmo.reason is None:
+            found.setdefault("hmo", set()).add(str(hmo.value))
             continue
-        stored = getattr(state.profile, field_name)
-        if stored == digits or pv.check_field(field_name, digits).reason is not None:
+        tier = pv.check_field("tier", lw)
+        if tier.reason is None and (
+            near(i, TIER_CUES, 3, 3)
+            or any(
+                pv.check_field("hmo", _plain(words[j])).reason is None
+                for j in range(max(0, i - 2), min(len(words), i + 3))
+                if j != i
+            )
+        ):
+            found.setdefault("tier", set()).add(str(tier.value))
             continue
-        label = "ID number" if field_name == "idNumber" else "HMO card number"
-        notes.append(
-            f"VALIDATION (code): the user's latest message labels {w} (9 digits, passes validation) as the {label}, "
-            f"but the profile field {field_name} was not updated with it. If the user is providing or correcting "
-            f"this value, call update_user_profile with {field_name}={w} now."
-        )
-    return "\n".join(notes) or None
+        if lw in GENDER_WORDS:
+            found.setdefault("gender", set()).add(str(pv.check_field("gender", lw).value))
+
+    lines = []
+    for field_name in ("idNumber", "cardNumber", "age", "hmo", "tier", "gender"):
+        values = found.get(field_name)
+        if not values or len(values) != 1:
+            continue  # absent or conflicting -> leave it to the model
+        value = next(iter(values))
+        if field_name in ("hmo", "tier", "gender") and getattr(state.profile, field_name) == value:
+            continue
+        lines.append(f"- {field_name}: {value}")
+    if not lines:
+        return None
+    return (
+        "VALIDATION (code): the user's latest message contains these values that are NOT stored in the profile:\n"
+        + "\n".join(lines)
+        + "\nIf the user is providing or correcting them, call update_user_profile now with ALL of them "
+        "(use the exact references / normalized values shown)."
+    )
+
+
+unapplied_labeled_identifiers = unapplied_user_values  # backwards-compatible name
 
 
 def _with_inline_legend(text: str, refmap: RefMap) -> str:
@@ -331,7 +382,7 @@ class ChatOrchestrator:
             )
             resp = await self._call(req, refmap, state)
             if not resp.tool_calls:
-                pending = None if guard_used else unapplied_labeled_identifiers(current, refmap, state)
+                pending = None if guard_used else unapplied_user_values(current, refmap, state)
                 if pending:
                     # Deterministic validation: a labelled, valid 9-digit identifier in the latest message was not
                     # stored. Give the model ONE more round with the exact finding (it still makes the update).
