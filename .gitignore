@@ -1,0 +1,59 @@
+# ---- Secrets / local configuration -------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# ---- Assignment source material (kept local; redistribution not confirmed) --
+*.zip
+Home-Assignment-GenAI-KPMG*/
+.assignment_source/
+KPMG_Claude_Code_Implementation_Plan.md
+KPMG_GenAI_Design_Review*.html
+phase1_data/*
+!phase1_data/README.md
+phase2_data/*
+!phase2_data/README.md
+
+# ---- Uploaded documents, local runtime data, logs, metrics, ledgers ------
+uploads/
+var/
+data/runtime/
+*.log
+logs/
+metrics/
+usage_ledger*.json
+
+# ---- Generated knowledge index (derived from local KPMG HTML) ------------
+knowledge/index/
+
+# ---- Private eval inputs/outputs (labels of the supplied forms, live runs) -
+evals/private/
+evals/reports/private/
+evals/reports/live/
+
+# ---- Python / tooling caches --------------------------------------------
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+node_modules/
+test-results/
+playwright-report/
+
+# ---- OS / IDE -----------------------------------------------------------
+.DS_Store
+._*
+__MACOSX/
+.idea/
+.vscode/

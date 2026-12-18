@@ -1,0 +1,10 @@
+-r gateway.txt
+-r extraction.txt
+-r chat.txt
+-r frontend.txt
+pytest==9.2.0
+pytest-asyncio==1.5.0
+ruff==0.17.8
+reportlab==5.1.3
+playwright==1.66.0
+pip-audit==2.10.1

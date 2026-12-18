@@ -1,0 +1,35 @@
+[project]
+name = "kpmg-genai-assessment"
+version = "0.1.0"
+description = "Azure Document Intelligence + Azure OpenAI form extraction and a stateless HMO chatbot (KPMG GenAI assessment)"
+requires-python = ">=3.12,<3.13"
+readme = "README.md"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = [".venv", "knowledge/index"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
+ignore = [
+  "S101",   # assert is fine in tests
+  "RUF001", "RUF002", "RUF003",  # Hebrew text contains ambiguous-looking unicode by design
+  "S311",   # random used only for jitter, not crypto
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "B"]
+"evals/**" = ["S"]
+"scripts/**" = ["S"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+  "e2e: browser end-to-end tests (require playwright browsers and local services)",
+  "realdata: tests that need the local KPMG assignment files (skipped if absent)",
+  "live: tests that call real Azure (never run by default)",
+]
+addopts = "-m 'not live and not e2e'"
