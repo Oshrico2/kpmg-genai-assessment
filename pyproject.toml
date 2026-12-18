@@ -16,6 +16,7 @@ ignore = [
   "S101",   # assert is fine in tests
   "RUF001", "RUF002", "RUF003",  # Hebrew text contains ambiguous-looking unicode by design
   "S311",   # random used only for jitter, not crypto
+  "E501",   # line length is enforced by `ruff format`; long literals (bilingual UI text) are allowed
 ]
 
 [tool.ruff.lint.per-file-ignores]
