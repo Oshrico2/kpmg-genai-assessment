@@ -1,18 +1,32 @@
 # PROGRESS
 
-Status legend: ✅ done & verified · 🟡 partial · ⏳ pending · ⛔ blocked (needs owner approval)
+Status legend: ✅ done & verified · 🟡 partial · ⏳ pending · ⛔ needs owner approval
 
-## Milestone 0 — Setup and risk reduction
-- ✅ Assignment source located (`Home-Assignment-GenAI-KPMG-caf77ef…zip` in project root, git-ignored). All 11 files
-  (readme + 4 PDFs + 6 HTML) byte-verified; README read in full; no conflict with the master plan.
-- ✅ GitHub identity verified: `gh` authenticated as **Oshrico2** (personal). Repo-local commit identity set to the
-  Oshrico2 noreply address (global work identity not used). Private repo `Oshrico2/kpmg-genai-assessment` created.
-- ✅ Strict `.gitignore` (env, assignment data, uploads, logs, metrics, index, private evals) before first commit.
-- ⏳ Service scaffolds, mock adapters, browser-memory component PoC, test harness, preflight script.
+## Milestones
+| Milestone | Status | Evidence |
+|---|---|---|
+| M0 setup & risk reduction | ✅ | private repo (Oshrico2), strict .gitignore, browser-memory PoC E2E incl. backend restart |
+| Part 1 extraction | ✅ offline / ⏳ live quality | 35-leaf schema test, PDF+JPG E2E, evidence check, mock eval |
+| Part 2 collection + review/confirm | ✅ offline / ⏳ live dialogue quality | tool-loop/state tests, 15 parallel users, E2E |
+| Part 2 Q&A + RAG | ✅ offline (mock index) / ⏳ live index | 324-record parser, scope filter tests, retrieval eval |
+| Gateway, routing, budget, observability | ✅ | unit/integration tests, metrics pages |
+| Docs, CI, Compose | ✅ written; CI see below | docs/, .github/workflows/ci.yml |
 
-## Approvals needed from the owner (no secrets in chat)
-1. Fill local `.env` from the assignment email (see `.env.example`) — values are never needed in chat.
-2. Explicit bounded approval for a live Azure preflight (proposal in `docs/LIVE_PREFLIGHT.md`, once written).
+## Live Azure (owner-approved scopes only)
+- 2026-12-18: bounded preflight approved (≤5 calls) → **4 calls, 4/4 OK**: mini tool call, 4o json_schema, ADA-002
+  1536-d, DI prebuilt-layout on a synthetic form. API version 2024-10-21. Cost: unknown (prices not verified).
+- ⛔ Not yet approved: live KB index (22 embedding calls), live extraction eval, live chat eval, model comparison.
 
-## Environment notes
-- Python 3.12.16 venv (`.venv`). Docker is **not installed** on this machine → Compose is verified in CI only.
+## Commands
+`make check` · `make e2e` · `make evals` · `make preflight` · `python scripts/secret_scan.py --all`
+
+## Assignment source
+ZIP `Home-Assignment-GenAI-KPMG-caf77ef…zip` (project root, git-ignored); readme + 4 PDFs + 6 HTML byte-verified.
+
+## Decisions / changes vs plan
+- Presidio not used (Hebrew support); allowlist/denylist/cue masking instead (DECISIONS ADR-B).
+- Blank-form label vocabulary committed (ADR-D) — owner may veto.
+- Docker not installed locally → Compose verified in CI only.
+
+## Next
+Owner approval for live index + live evals; calibrate live RAG threshold; run model comparison.

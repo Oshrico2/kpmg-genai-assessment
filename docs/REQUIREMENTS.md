@@ -1,75 +1,74 @@
 # Requirements traceability
 
-Source: original assignment `readme.md` (KPMG, `Home-Assignment-GenAI-KPMG`), plus approved project enhancements.
-Status: **pass** (verified by a listed test/artifact) · **partial** · **pending** · **fail** · **pending-live** (implemented
-and verified offline; real-Azure verification awaits the owner's bounded approval).
-
-> Mock results are never counted as live model quality. "Evidence" lists the exact command or file.
+Source: original assignment `readme.md` (KPMG `Home-Assignment-GenAI-KPMG`, verified byte-identical to the supplied
+ZIP) plus approved enhancements. Status: **pass** (verified by the listed test/artifact) · **pass-mock** (implemented
+and verified offline; live behavior not yet measured) · **partial** · **pending-live** (needs owner budget approval).
+Mock evidence is never counted as live model quality.
 
 ## KPMG requirements
 
-| ID | Requirement (README) | Implementation | Evidence | Status |
+| ID | Requirement | Implementation | Evidence | Status |
 |---|---|---|---|---|
-| G-01 | Four-day assessment | Milestone plan in `PROGRESS.md` | — | pending |
-| G-02 | Native Azure OpenAI SDK only; no LangChain/frameworks | — | — | pending |
-| G-03 | Use pre-deployed resources; credentials from email | — | — | pending |
-| P1-01 | OCR via Azure Document Intelligence (layout) | — | — | pending |
-| P1-02 | Azure OpenAI extracts fields → JSON | — | — | pending |
-| P1-03 | UI to upload PDF/JPG and display JSON (Streamlit/Gradio) | — | — | pending |
-| P1-04 | Forms filled in Hebrew or English | — | — | pending |
-| P1-05 | Missing / unextractable fields → empty string | — | — | pending |
-| P1-06 | Method to validate accuracy and completeness | — | — | pending |
-| P1-07 | Exact output JSON format | — | — | pending |
-| P2-01 | Stateless microservice using FastAPI/Flask | — | — | pending |
-| P2-02 | Handle multiple concurrent users efficiently | — | — | pending |
-| P2-03 | Session data and history managed client-side | — | — | pending |
-| P2-04 | Frontend in Gradio/Streamlit | — | — | pending |
-| P2-05 | Two phases: info collection and Q&A | — | — | pending |
-| P2-06 | Azure OpenAI client library for Python | — | — | pending |
-| P2-07 | Separate prompts for collection and Q&A | — | — | pending |
-| P2-08 | Use provided `phase2_data` HTML files as KB | — | — | pending |
-| P2-09 | Hebrew and English | — | — | pending |
-| P2-10 | Comprehensive error handling and validation | — | — | pending |
-| P2-11 | Logging of activities, errors, interactions | — | — | pending |
-| P2-12 | First and last name | — | — | pending |
-| P2-13 | ID number (valid 9 digits) | — | — | pending |
-| P2-14 | Gender | — | — | pending |
-| P2-15 | Age 0–120 | — | — | pending |
-| P2-16 | HMO: Maccabi / Meuhedet / Clalit | — | — | pending |
-| P2-17 | HMO card number (9 digits) | — | — | pending |
-| P2-18 | Tier: Gold / Silver / Bronze | — | — | pending |
-| P2-19 | Confirmation step to review and correct | — | — | pending |
-| P2-20 | Collection managed by the LLM, no hardcoded Q&A / form | — | — | pending |
-| P2-21 | Answers based on user's HMO and tier from KB | — | — | pending |
-| P2-22 | All user info + history passed with each request | — | — | pending |
-| S-01 | Source code via GitHub | Private repo `Oshrico2/kpmg-genai-assessment` | `gh repo view` → PRIVATE, owner Oshrico2 | partial |
-| S-02 | Setup and run instructions | — | — | pending |
+| G-01 | 4-day assessment, prioritized | milestones in `PROGRESS.md`; mandatory paths first | git history | pass |
+| G-02 | Native Azure OpenAI SDK only; no LangChain/frameworks | `services/ai_gateway/app/providers/azure.py` (`AsyncAzureOpenAI`); `requirements/*.txt` | dependency list; `test_azure_adapter_builds_native_payload_and_parses_tool_calls`; live preflight | pass |
+| G-03 | Use pre-deployed resources; credentials from email | `.env.example`, `scripts/azure_preflight.py` | config preflight OK; live preflight 4/4 (`docs/EVALUATION.md`) | pass |
+| P1-01 | OCR with Azure Document Intelligence (layout) | `services/extraction/app/ocr/azure_di.py` (`prebuilt-layout`, async) | `test_azure_di_normalize.py`; live preflight DI ✅ (synthetic form) | pass (live extraction eval pending) |
+| P1-02 | Azure OpenAI extracts fields → JSON | `extractor.py`, `prompts/extract_v1.md`, strict `json_schema` | integration tests; live json_schema ✅ | pass-mock / pending-live quality |
+| P1-03 | UI uploads PDF/JPG, displays JSON | `frontend/views/extraction.py` | `tests/e2e/test_extraction_browser.py` (PDF + JPG) | pass |
+| P1-04 | Hebrew or English forms | bilingual prompt; values kept in original language | `syn_he_*`, `syn_en_full` PDF/JPG tests & eval | pass-mock |
+| P1-05 | Missing/unextractable → "" | evidence check, `empty_no_evidence`, no defaults | `test_partial_form_leaves_missing_fields_empty`, blank form → 0 refs, false-fill metric | pass |
+| P1-06 | Method to validate accuracy & completeness | runtime validation report + `evals/runners/extraction_eval.py` with ground truth | `docs/EVALUATION.md`, reports | pass (method); live numbers pending |
+| P1-07 | Exact output JSON format | `shared/contracts/extraction.py` (strict, 35 leaves) | `test_canonical_schema_equals_readme_exactly_including_order` | pass |
+| P2-01 | Stateless microservice (FastAPI) | `services/chat` | `test_stateless_across_instances_restart_or_replica`; E2E backend restart | pass |
+| P2-02 | Many concurrent users efficiently | async I/O, pooled clients, semaphores | `test_parallel_users_are_isolated` (15 concurrent), E2E two browsers | pass |
+| P2-03 | Session data & history client-side | JS component `frontend/components/chat_browser` | E2E: no web storage/cookies/URL, reload clears, rerun keeps | pass |
+| P2-04 | Gradio/Streamlit frontend | Streamlit app, 5 views | E2E | pass |
+| P2-05 | Collection and Q&A phases | `orchestrator.py` phases collect→review→qa | `test_english_collection_review_confirm_and_qa`, E2E | pass |
+| P2-06 | Azure OpenAI Python client | Gateway adapter | live preflight | pass |
+| P2-07 | Separate prompts for collection and Q&A | `collect_user_v1.md`, `qa_v1.md` | prompt versions in requests/reports | pass |
+| P2-08 | Use the phase2_data HTML files as KB | `knowledge/parser.py` (324 benefit records) | `test_real_kb_facts` (realdata), `test_synthetic_kb_structure` | pass |
+| P2-09 | Hebrew and English | bilingual UI/prompts/errors; RTL/LTR | HE/EN tests and E2E | pass |
+| P2-10 | Error handling & validation | typed error taxonomy, strict schemas, limits | `test_strict_request_validation`, gateway error tests | pass |
+| P2-11 | Logging of activities/errors/interactions | allowlisted JSON logs + metrics | `test_log_formatter_*`, `test_reply_and_metrics_contain_no_raw_values` | pass |
+| P2-12 | First & last name | `profile.check_name`, refs | HE/EN multi-word tests | pass |
+| P2-13 | ID: valid 9 digits | checksum + leading zeros | `test_field_checks`, `test_israeli_id` | pass |
+| P2-14 | Gender | explicit only (never inferred) | prompt rule; field tests | pass |
+| P2-15 | Age 0–120 | strict int, 0 vs missing | boundary tests; `age_zero_boundary` eval | pass |
+| P2-16 | HMO Maccabi/Meuhedet/Clalit | enum + HE/EN synonyms; others rejected | `test_field_checks` | pass |
+| P2-17 | HMO card 9 digits | string, leading zeros | tests; E2E review shows `012345678` | pass |
+| P2-18 | Tier Gold/Silver/Bronze | enum + synonyms | tests | pass |
+| P2-19 | Review, correction, confirmation | `request_confirmation`, revision invalidation, button/affirmation gate, HMAC token | `test_correction_after_review_*`, `test_llm_confirmation_requires_explicit_user_approval`, E2E | pass |
+| P2-20 | LLM-managed collection, no hardcoded Q&A/form | native tools; read-only review card only | tool loop tests; out-of-order/multi-field cases | pass-mock (live dialogue quality pending) |
+| P2-21 | Answers by user's HMO & tier from KB | deterministic filter + cosine + citations + number check | `test_answers_only_from_users_hmo_and_tier`, retrieval eval (0 out-of-scope results) | pass-mock |
+| P2-22 | All info + history passed each request | `ChatRequest.state` envelope | API contract + restart tests | pass |
+| S-01 | Source code via GitHub | private repo `Oshrico2/kpmg-genai-assessment` | `gh repo view` → PRIVATE; CI runs | pass |
+| S-02 | Setup and run instructions | `README.md`, `.env.example`, `Makefile`, Compose | fresh-clone instructions; CI docker smoke | pass |
 
-## Evaluation criteria → demo evidence
+## Evaluation criteria → evidence
 
 | # | Criterion | Evidence |
 |---|---|---|
-| 1 | Microservice Architecture | pending |
-| 2 | Technical Proficiency | pending |
-| 3 | Prompt Engineering & LLM Utilization | pending |
-| 4 | Code Quality & Organization | pending |
-| 5 | User Experience | pending |
-| 6 | Performance & Scalability | pending |
-| 7 | Documentation | pending |
-| 8 | Innovation | pending |
-| 9 | Logging & Monitoring | pending |
+| 1 | Microservice architecture | 3 FastAPI services + UI, separate Dockerfiles/health, internal-only Gateway; `docs/ARCHITECTURE.md`; restart/replica tests |
+| 2 | Technical proficiency (Azure OpenAI, data processing) | native SDKs, structured outputs, tools, embeddings, DI layout normalization, HTML table parsing; live preflight |
+| 3 | Prompt engineering & LLM use | 3 versioned prompts, reference legend, tool design, routing/escalation, grounding check (`docs/AI_DESIGN.md`) |
+| 4 | Code quality & organization | typed contracts, ruff lint+format, 131 tests, CI |
+| 5 | User experience | bilingual RTL/LTR UI, review card, source chips, typed localized errors, E2E |
+| 6 | Performance & scalability | async, bounded concurrency, stateless replicas, 15-user parallel test, p50/p95 metrics |
+| 7 | Documentation | README + 10 docs incl. traceability, ADRs, demo guide |
+| 8 | Innovation | privacy-preserving reference routing for OCR + chat, double egress guard, evidence-checked restoration, HMAC-bound confirmation |
+| 9 | Logging & monitoring | allowlisted JSON logs, correlation IDs, metrics endpoints, Observability page |
 
 ## Approved enhancements (not KPMG mandates)
 
 | ID | Enhancement | Implementation | Evidence | Status |
 |---|---|---|---|---|
-| E-01 | Privacy by design (local masking, refs, egress guard) | — | — | pending |
-| E-02 | AI Gateway (sole Azure OpenAI caller) | — | — | pending |
-| E-03 | Smart model routing + bounded escalation | — | — | pending |
-| E-04 | Token/usage/cost controls and live budget gate | — | — | pending |
-| E-05 | Metadata-filtered semantic RAG (ADA 002 + NumPy) | — | — | pending |
-| E-06 | Observability (structured logs, correlation IDs, metrics page) | — | — | pending |
-| E-07 | Tests + native evals | — | — | pending |
-| E-08 | Docker Compose + GitHub Actions CI | — | — | pending |
-| E-09 | Unified bilingual UI (5 screens, RTL/LTR) | — | — | pending |
-| E-10 | Full documentation set | — | — | pending |
+| E-01 | Privacy by design | `shared/privacy/*`, sanitizer, refs, guard | privacy tests, canary eval (0 leaks) | pass-mock |
+| E-02 | AI Gateway | `services/ai_gateway` | gateway API tests | pass |
+| E-03 | Smart routing + bounded escalation | `router.py`, extractor/orchestrator signals | router + escalation tests | pass (live comparison pending) |
+| E-04 | Token/usage/cost controls | ledger, caps, usage, unknown-cost handling | budget/retry tests | pass |
+| E-05 | Metadata-filtered semantic RAG | `knowledge/`, `services/chat/app/rag.py` | retrieval eval | pass-mock (live index pending) |
+| E-06 | Observability | logs, metrics, dashboard | tests + page | pass |
+| E-07 | Tests + native evals | `tests/`, `evals/` | CI | pass |
+| E-08 | Docker Compose + CI | `docker-compose.yml`, `.github/workflows/ci.yml` | CI jobs | see PROGRESS (CI status) |
+| E-09 | Unified bilingual UI | `frontend/` | E2E | pass |
+| E-10 | Full documentation | `docs/` | — | pass |
