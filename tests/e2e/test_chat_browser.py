@@ -25,7 +25,8 @@ def say(frame, text):
     frame.fill('[data-testid="chat-input"]', text)
     frame.click('[data-testid="send"]')
     frame.wait_for_function(
-        f'document.querySelectorAll("[data-testid=msg-assistant]:not(.pending)").length > {n}', timeout=20_000)
+        f'document.querySelectorAll("[data-testid=msg-assistant]:not(.pending)").length > {n}', timeout=20_000
+    )
     return frame.locator('[data-testid="msg-assistant"]').last.inner_text()
 
 
@@ -46,8 +47,10 @@ def test_collect_review_confirm_qa_two_isolated_users_and_restart(browser, servi
     assert f1.inner_text('[data-testid="review-cardNumber"]') == "012345678"  # leading zero preserved
 
     # Nothing chat-related in web storage / cookies / URL
-    storage = f1.evaluate("() => JSON.stringify({...localStorage}) + JSON.stringify({...sessionStorage}) "
-                          "+ document.cookie + location.href")
+    storage = f1.evaluate(
+        "() => JSON.stringify({...localStorage}) + JSON.stringify({...sessionStorage}) "
+        "+ document.cookie + location.href"
+    )
     for secret in ("דנה", "000000018", "012345678"):
         assert secret not in storage
     assert secret not in page1.url
@@ -69,8 +72,13 @@ def test_collect_review_confirm_qa_two_isolated_users_and_restart(browser, servi
     procs = services["procs"]
     procs["chat"].terminate()
     procs["chat"].wait(timeout=10)
-    procs["chat"] = subprocess.Popen(services["cmds"]["chat"], cwd=ROOT, env=services["env"],
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    procs["chat"] = subprocess.Popen(
+        services["cmds"]["chat"],
+        cwd=ROOT,
+        env=services["env"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
     _wait(f"http://127.0.0.1:{services['ports']['chat']}/health")
     answer = say(f1, "כמה הנחה יש על סתימות?")
     assert phase(f1) == "qa"

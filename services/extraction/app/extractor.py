@@ -1,0 +1,195 @@
+"""Part 1 pipeline: OCR -> safe document -> LLM mapping -> evidence-checked restore -> validation (+1 escalation)."""
+
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from pydantic import ValidationError
+
+from services.extraction.app.document import SafeDocument, build_safe_document
+from services.extraction.app.ocr.layout import Layout
+from services.extraction.app.validation import restore_with_evidence
+from shared.contracts.errors import ErrorCode, ServiceError
+from shared.contracts.extraction import CanonicalForm, FieldReport, FieldStatus, ValidationReport, get_leaf
+from shared.contracts.gateway import GatewayChatRequest, GatewayChatResponse, Message, Purpose, RouteHint
+from shared.forms.form283 import ANCHORS, DATE_FIELDS, _candidate, _find_label, _segments, output_json_schema
+from shared.gateway_client import GatewayClient
+from shared.observability.logging import log_event
+from shared.privacy import guard
+from shared.privacy.refs import RefKind, RefMap
+from shared.privacy.vocabulary import get_vocabulary
+
+logger = logging.getLogger("extraction")
+PROMPT_VERSION = "extract_v1"
+PROMPT = (Path(__file__).parent / "prompts" / f"{PROMPT_VERSION}.md").read_text(encoding="utf-8")
+
+
+@dataclass
+class Attempt:
+    response: GatewayChatResponse | None
+    data: dict[str, Any] | None
+    reports: dict[str, FieldReport] | None
+    schema_ok: bool
+
+    def score(self) -> float:
+        if not self.schema_ok or self.reports is None:
+            return -1e9
+        filled = sum(
+            r.status in (FieldStatus.EXTRACTED, FieldStatus.EXTRACTED_WITH_WARNING)
+            for r in self.reports.values()
+        )
+        rejected = sum(r.status is FieldStatus.REJECTED_UNSUPPORTED for r in self.reports.values())
+        return filled - 2 * rejected
+
+
+def _parse(content: str | None) -> dict[str, Any] | None:
+    if not content:
+        return None
+    try:
+        data = json.loads(content)
+        return CanonicalForm.model_validate(data).model_dump()
+    except (json.JSONDecodeError, ValidationError, TypeError):
+        return None
+
+
+def unmapped_evidence(doc: SafeDocument, reports: dict[str, FieldReport]) -> list[str]:
+    """Empty anchored fields that have an unused value segment in their expected position -> worth escalating."""
+    used = {t for r in reports.values() for t in r.evidence_refs}
+    doc_json = json.loads(doc.to_message().split(":", 1)[1])
+    segs = [s for s in _segments(doc_json) if not any(t in used for t in s["text"].split())]
+    missing = []
+    for path, (phrase, direction) in ANCHORS.items():
+        leaves = [f"{path}.day", f"{path}.month", f"{path}.year"] if path in DATE_FIELDS else [path]
+        if any(reports[leaf].status is not FieldStatus.EMPTY_NO_EVIDENCE for leaf in leaves):
+            continue
+        label = _find_label(segs, phrase)
+        if label and _candidate(segs, label, direction, set()):
+            missing.append(path)
+    return missing
+
+
+class Extractor:
+    def __init__(self, gateway: GatewayClient, metrics, strategy: str = "smart"):
+        self.gateway = gateway
+        self.metrics = metrics
+        self.strategy = strategy  # "smart" in production; mini_only / full_only for model-comparison evals
+
+    async def _attempt(self, doc: SafeDocument, refmap: RefMap, route: RouteHint) -> Attempt:
+        route = route.model_copy(update={"strategy": self.strategy})
+        req = GatewayChatRequest(
+            purpose=Purpose.EXTRACT,
+            prompt_version=PROMPT_VERSION,
+            route=route,
+            max_output_tokens=1500,
+            response_format=output_json_schema(),
+            messages=[Message(role="system", content=PROMPT), Message(role="user", content=doc.to_message())],
+        )
+        # Known-value check: all digit values; words only when rare (names, places). Common words such as "from"
+        # also occur in the English prompt and would cause false blocks — they are masked regardless.
+        vocab = get_vocabulary()
+        sensitive = [
+            e.original
+            for e in refmap.entries()
+            if (e.kind is RefKind.DIGITS and len(e.original) >= 4)
+            or (e.kind is RefKind.WORD and len(e.original) >= 3 and not vocab.is_allowed(e.original))
+        ]
+        guard.enforce(guard.content_projection(req), sensitive_values=sensitive)
+        resp = await self.gateway.chat(req)
+        proposed = _parse(resp.content)
+        if proposed is None:
+            return Attempt(resp, None, None, schema_ok=False)
+        data, reports = restore_with_evidence(proposed, refmap, doc.checkboxes, doc.ref_confidence)
+        return Attempt(resp, data, reports, schema_ok=True)
+
+    async def extract(self, layout: Layout) -> tuple[dict[str, Any], ValidationReport, str]:
+        refmap = RefMap()
+        doc = build_safe_document(layout, refmap)
+        value_segments = sum(1 for s in doc.segments if s.kind != "label")
+        complexity = "complex" if value_segments > 60 else "routine"
+
+        first = await self._attempt(doc, refmap, RouteHint(complexity=complexity))  # type: ignore[arg-type]
+        attempts = [first]
+        reason = None
+        if not first.schema_ok:
+            reason = "schema_invalid"
+        else:
+            assert first.reports is not None
+            if any(
+                r.status is FieldStatus.REJECTED_UNSUPPORTED for r in first.reports.values()
+            ) or unmapped_evidence(doc, first.reports):
+                reason = "evidence_unmapped"
+        if reason and self.strategy == "smart":
+            try:
+                attempts.append(
+                    await self._attempt(doc, refmap, RouteHint(escalate=True, escalation_reason=reason))
+                )
+            except ServiceError as exc:
+                log_event(logger, "escalation_failed", logging.WARNING, error_code=exc.code.value)
+        best = max(attempts, key=lambda a: a.score())
+        if not best.schema_ok or best.data is None or best.reports is None:
+            raise ServiceError(ErrorCode.PROVIDER_BAD_RESPONSE, "model output did not match the schema")
+
+        mode = best.response.mode if best.response else "mock"
+        reports = best.reports
+        report = ValidationReport(
+            schema_valid=True,
+            total_fields=len(reports),
+            filled_fields=sum(1 for p in reports if get_leaf(best.data, p)),
+            empty_fields=sum(1 for p in reports if not get_leaf(best.data, p)),
+            fields_with_warnings=sum(
+                1 for r in reports.values() if r.warnings and r.status is not FieldStatus.REJECTED_UNSUPPORTED
+            ),
+            rejected_values=sum(1 for r in reports.values() if r.status is FieldStatus.REJECTED_UNSUPPORTED),
+            fields=list(reports.values()),
+            warnings=list(layout.warnings),
+            ocr={
+                "source": layout.source,
+                "pages": len(layout.pages),
+                "pages_sent_to_llm": doc.pages_included,
+                "words": layout.word_count,
+                "value_references": len(refmap),
+                "low_confidence_words": sum(
+                    1
+                    for p in layout.pages
+                    for ln in p.lines
+                    for w in ln.words
+                    if w.confidence is not None and w.confidence < 0.8
+                ),
+                "selected_checkboxes": sum(1 for c in doc.checkboxes if c["selected"]),
+            },
+            model_route={
+                "attempts": [
+                    {
+                        "model_alias": a.response.model_alias,
+                        "route_reason": a.response.route_reason,
+                        "schema_ok": a.schema_ok,
+                        "input_tokens": a.response.usage.input_tokens,
+                        "output_tokens": a.response.usage.output_tokens,
+                        "cost_status": a.response.usage.cost_status,
+                    }
+                    for a in attempts
+                    if a.response
+                ],
+                "escalation_reason": reason,
+                "selected_attempt": attempts.index(best),
+                "prompt_version": PROMPT_VERSION,
+            },
+        )
+        if not layout.word_count:
+            report.warnings.append("no_text_detected")
+        self.metrics.record(
+            "extraction",
+            pages=len(layout.pages),
+            ocr_lines=sum(len(p.lines) for p in layout.pages),
+            ocr_warnings=len(layout.warnings) + report.ocr["low_confidence_words"],
+            fields_filled=report.filled_fields,
+            fields_warned=report.fields_with_warnings,
+            fields_rejected=report.rejected_values,
+            escalated=len(attempts) > 1,
+            mode=mode,
+        )
+        return best.data, report, mode

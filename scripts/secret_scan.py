@@ -19,7 +19,9 @@ SECRET_KEYS = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|ENDPOINT)", re.I)
 PATTERNS = {
     "private_key": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     "azure_key_like": re.compile(r"(?i)(api[_-]?key|subscription[_-]?key)\s*[:=]\s*['\"]?[A-Za-z0-9]{32,}"),
-    "azure_endpoint": re.compile(r"https://(?!unit\.|example\.|x\.|your-)[a-z0-9-]+\.(openai|cognitiveservices)\.azure\.com"),
+    "azure_endpoint": re.compile(
+        r"https://(?!unit\.|example\.|x\.|your-)[a-z0-9-]+\.(openai|cognitiveservices)\.azure\.com"
+    ),
     "bearer": re.compile(r"(?i)bearer\s+[A-Za-z0-9._\-]{20,}"),
 }
 FORBIDDEN_PATHS = re.compile(r"(^|/)(\.env$|.*\.zip$|phase1_data/.*\.pdf$|phase2_data/.*\.html$|KPMG_.*)")
@@ -39,7 +41,9 @@ def env_secret_values() -> list[str]:
 
 
 def files(all_files: bool) -> list[str]:
-    cmd = ["git", "ls-files"] if all_files else ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM"]
+    cmd = (
+        ["git", "ls-files"] if all_files else ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM"]
+    )
     return [f for f in subprocess.check_output(cmd, cwd=ROOT, text=True).splitlines() if f]
 
 

@@ -62,9 +62,18 @@ class RefMap:
     _by_value: dict[tuple[str, str, str], str] = field(default_factory=dict)
     _counter: int = 0
 
-    def add(self, original: str, kind: RefKind, provenance: str = "", confidence: float | None = None) -> str:
+    def add(
+        self,
+        original: str,
+        kind: RefKind,
+        provenance: str = "",
+        confidence: float | None = None,
+        *,
+        dedupe: bool = True,
+    ) -> str:
+        """Mint (or reuse, if ``dedupe``) a token. OCR uses dedupe=False so each occurrence keeps its provenance."""
         key = (kind.value, original, provenance.split(":")[0])
-        if key in self._by_value:
+        if dedupe and key in self._by_value:
             return self._by_value[key]
         self._counter += 1
         token = f"[[{kind.value}{self._counter}_{self.nonce}]]"

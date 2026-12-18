@@ -36,9 +36,13 @@ def services(tmp_path_factory):
     var = tmp_path_factory.mktemp("e2e_var")
     env = {
         **{k: v for k, v in os.environ.items() if not k.startswith(("AZURE_", "PRICE_"))},
-        "PYTHONPATH": str(ROOT), "AI_MODE": "mock", "ENABLE_LIVE_AZURE": "false",
-        "METRICS_DIR": str(var / "metrics"), "USAGE_LEDGER_PATH": str(var / "ledger.json"),
-        "KNOWLEDGE_INDEX_DIR": str(index), "CHAT_STATE_SECRET": "e2e-secret",
+        "PYTHONPATH": str(ROOT),
+        "AI_MODE": "mock",
+        "ENABLE_LIVE_AZURE": "false",
+        "METRICS_DIR": str(var / "metrics"),
+        "USAGE_LEDGER_PATH": str(var / "ledger.json"),
+        "KNOWLEDGE_INDEX_DIR": str(index),
+        "CHAT_STATE_SECRET": "e2e-secret",
         "GATEWAY_URL": f"http://127.0.0.1:{PORTS['gateway']}",
         "EXTRACTION_URL": f"http://127.0.0.1:{PORTS['extraction']}",
         "CHAT_INTERNAL_URL": f"http://127.0.0.1:{PORTS['chat']}",
@@ -47,17 +51,58 @@ def services(tmp_path_factory):
     }
     py = sys.executable
     cmds = {
-        "gateway": [py, "-m", "uvicorn", "--factory", "services.ai_gateway.app.main:create_app",
-                    "--port", str(PORTS["gateway"])],
-        "chat": [py, "-m", "uvicorn", "--factory", "services.chat.app.main:create_app", "--port", str(PORTS["chat"])],
-        "ui": [py, "-m", "streamlit", "run", "frontend/streamlit_app.py", "--server.port", str(PORTS["ui"]),
-               "--server.headless", "true", "--browser.gatherUsageStats", "false"],
+        "gateway": [
+            py,
+            "-m",
+            "uvicorn",
+            "--factory",
+            "services.ai_gateway.app.main:create_app",
+            "--port",
+            str(PORTS["gateway"]),
+        ],
+        "chat": [
+            py,
+            "-m",
+            "uvicorn",
+            "--factory",
+            "services.chat.app.main:create_app",
+            "--port",
+            str(PORTS["chat"]),
+        ],
+        "ui": [
+            py,
+            "-m",
+            "streamlit",
+            "run",
+            "frontend/streamlit_app.py",
+            "--server.port",
+            str(PORTS["ui"]),
+            "--server.headless",
+            "true",
+            "--browser.gatherUsageStats",
+            "false",
+        ],
     }
     if (ROOT / "services/extraction/app/main.py").exists():
-        cmds["extraction"] = [py, "-m", "uvicorn", "--factory", "services.extraction.app.main:create_app",
-                              "--port", str(PORTS["extraction"])]
-    procs = {n: subprocess.Popen(c, cwd=ROOT, env={**env, "HOME": os.environ.get("HOME", "")},
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for n, c in cmds.items()}
+        cmds["extraction"] = [
+            py,
+            "-m",
+            "uvicorn",
+            "--factory",
+            "services.extraction.app.main:create_app",
+            "--port",
+            str(PORTS["extraction"]),
+        ]
+    procs = {
+        n: subprocess.Popen(
+            c,
+            cwd=ROOT,
+            env={**env, "HOME": os.environ.get("HOME", "")},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        for n, c in cmds.items()
+    }
     try:
         for n in procs:
             _wait(f"http://127.0.0.1:{PORTS[n]}/" + ("" if n == "ui" else "health"))
