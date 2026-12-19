@@ -54,12 +54,14 @@ ZIP `Home-Assignment-GenAI-KPMG-caf77ef…zip` (project root, git-ignored); read
 - 2026-12-19 round 7 (no live calls): manual-testing findings fixed — field preservation (stale references `kept`),
   pending-question mapping of bare answers, digit-group / prefix-hyphen / name-cue masking fixes, internal-hint
   cleanup ("0 digits"), mid-turn re-masking (mock PRIVACY_BLOCKED), refreshed review after corrections, prompt
-  `collect_user_v2`, mock provider aligned. Context scenarios 25/25 (mock); mutation check 9/9. Live run pending
-  approval (`chat_eval --suite context`, ≈ 75–90 calls).
+  `collect_user_v2`, mock provider aligned. Context scenarios 25/25 (mock); mutation check 9/9. Live (approved 90; 77 calls + 12 rate-limit
+  retries counted): 23/25 — corrections 16/16, reverts 2/2, bare answers 5/7, 0 reverted fields, 0 jargon.
+  Follow-up for the 2 bare ID+card failures (order note, order-mismatch rejection, guard round on GPT-4o): mock-
+  verified, live re-test pending approval.
 
 ## CI
 Latest run before live work: lint-test ✅, e2e ✅, docker ✅ (GitHub Actions).
 
 ## Next (needs a new approval)
-Live run of the round-7 context scenarios (≈ 75–90 calls); repeat the live chat suite for reliability statistics
+Live re-test of the round-7 bare-answer follow-up (≈ 40 calls); repeat the live chat suite for reliability statistics
 (≈ 40 calls per run).

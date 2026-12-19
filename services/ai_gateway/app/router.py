@@ -9,7 +9,7 @@ from shared.contracts.gateway import Purpose, RouteHint
 # Which escalation reasons each purpose may use (origin requests, Gateway enforces).
 ALLOWED_ESCALATIONS: dict[Purpose, set[str]] = {
     Purpose.EXTRACT: {"schema_invalid", "evidence_unmapped"},
-    Purpose.COLLECT_USER: {"tool_protocol_error"},
+    Purpose.COLLECT_USER: {"tool_protocol_error", "unapplied_user_values"},
     Purpose.QA: {"ungrounded_answer"},
     Purpose.PREFLIGHT: set(),
 }

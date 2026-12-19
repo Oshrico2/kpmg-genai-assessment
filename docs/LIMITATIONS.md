@@ -9,8 +9,9 @@
   dropped values 3×. Each case ran once (small sample). Names are not covered by the guard (masked words have no
   reliable label); a dropped name is recovered by the assistant asking again. A model that ignores the guard note fails
   safe (incomplete profile, no review), at the cost of an extra user turn.
-- **Conversation context (round 7):** the correction / revert / bare-answer fixes pass 25/25 scenarios in mock and the
-  scripted live-failure-mode tests, but have **not been run live yet** (needs a new approval). The pending-question
+- **Conversation context (round 7):** live 23/25 (single run): review corrections 16/16 (all 8 fields, HE/EN), reverts
+  2/2, bare answers 5/7 — mini ignored the code note on two bare ID+card answers. Follow-up fixes (asked order in the
+  inline note, order-mismatch rejection, guard round on GPT-4o) are mock-verified only; live re-test needs approval. The pending-question
   detector is keyword based (HE/EN field names in the assistant's last question); unusual phrasings fall back to the
   model. A user who wants an older value back must restate it (old references cannot overwrite a valid field).
   Prompt v2 is longer (mock input tokens +28% per collection call).

@@ -332,3 +332,72 @@ def test_sanitizer_keeps_separate_answers_separate():
     assert refs("My last name is actually Shalev") == ["Shalev"]  # filler is not part of the name
     assert refs("בעצם השם הפרטי שלי הוא ענבל") == ["ענבל"]  # name after filler is still masked
     assert refs("מה השם הפרטי ושם המשפחה שלך?") == []  # a question is not a name
+
+
+# ---------------------------------------------------------------------------------------------- live round-7 failures
+# Live (GPT-4o mini) failed 2 of 7 bare-answer cases: it assumed ID-first for "card and ID?" and, in Hebrew, stored the
+# ID but ignored the code note about the card. Fixes: asked order in the inline note, order-mismatch rejection (same-
+# turn retry + one escalation), and the guard round runs on the stronger model.
+def id_first_model(self, request):
+    """Assigns bare 9-digit references ID-first regardless of the question; follows tool hints when given."""
+    last = request.messages[-1]
+    if last.role == "user":
+        toks = [t for t, n in LEGEND_RE.findall(last.content) if n == "9"]
+        return call({"idNumber": toks[0], "cardNumber": toks[1]})
+    if last.role == "tool":
+        res = json.loads(last.content)
+        bad = [i for i in res.get("invalid", []) if i.get("reason") == "answer_order_mismatch"]
+        if bad:
+            calls = next(m for m in reversed(request.messages) if m.tool_calls)
+            sent = json.loads(calls.tool_calls[0].arguments)["fields"]
+            return call({i["expected_field"]: sent[i["field"]] for i in bad}, "c3")
+    return ChatResult(content="Thanks!")
+
+
+async def test_order_mismatch_rejected_and_retried(chat, capture, monkeypatch):
+    monkeypatch.setattr(mock_mod.MockProvider, "_collect", id_first_model)
+    case = next(c for c in CASES if c["id"] == "en_unlabeled_card_then_id")
+    row = await run_case(chat, case)
+    assert row["passed"], row
+    models = [kw["model"] for op, kw in capture.calls if op == "chat"]
+    assert models[0] == "mock-mini" and "mock-full" in models[1:]  # retry escalated once
+    first_user = [m for m in capture.calls[0][1]["messages"] if m["role"] == "user"][-1]["content"]
+    assert "asked for, in order: cardNumber, idNumber" in first_user  # asked order next to the values
+
+
+async def test_order_not_trusted_when_a_value_fails_validation(chat, monkeypatch):
+    """Asked "ID and card?", user typed the card first: the "ID" fails its checksum, so no order mapping is forced and
+    the model's (correct) swapped assignment is accepted."""
+    case = next(c for c in CASES if c["id"] == "en_unlabeled_id_then_card")
+
+    def smart(self, request):
+        last = request.messages[-1]
+        if last.role == "user":
+            toks = [t for t, n in LEGEND_RE.findall(last.content) if n == "9"]
+            return call({"cardNumber": toks[0], "idNumber": toks[1]})
+        return ChatResult(content="Thanks!")
+
+    monkeypatch.setattr(mock_mod.MockProvider, "_collect", smart)
+    _, body = await turn(chat, case["state"], "012345678 000000018", locale="en")
+    p = body["state"]["profile"]
+    assert (p["idNumber"], p["cardNumber"]) == ("000000018", "012345678")
+
+
+async def test_guard_round_uses_stronger_model(chat, capture, monkeypatch):
+    """Hebrew live failure: only the ID was stored and the note about the card was ignored by mini."""
+
+    def fake(self, request):
+        last = request.messages[-1]
+        if last.role == "user":
+            return call({"idNumber": next(t for t, n in LEGEND_RE.findall(last.content) if n == "9")})
+        if last.role == "system" and "VALIDATION (code)" in (last.content or ""):
+            return call(dict(re.findall(r"^- (\w+): (.+)$", last.content, flags=re.M)), "c2")
+        return ChatResult(content="תודה!")
+
+    monkeypatch.setattr(mock_mod.MockProvider, "_collect", fake)
+    case = next(c for c in CASES if c["id"] == "he_unlabeled_id_then_card")
+    row = await run_case(chat, case)
+    assert row["passed"], row
+    calls = [kw for op, kw in capture.calls if op == "chat"]
+    guard_round = next(kw for kw in calls if "VALIDATION (code)" in (kw["messages"][-1]["content"] or ""))
+    assert guard_round["model"] == "mock-full"

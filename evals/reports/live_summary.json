@@ -587,8 +587,9 @@
   "cost": "unknown (unit prices not verified)"
  },
  "cumulative_live": {
-  "llm_and_embedding_calls": 348,
-  "ocr_calls": 16
+  "llm_and_embedding_calls": 425,
+  "ocr_calls": 16,
+  "note": "completed calls in owner-approved eval rounds; round 7 ledger also counted 12 rate-limited retries; owner's own manual UI testing not included"
  },
  "final": {
   "note": "FINAL implementation (extract_v2 + overlap-ranked hints + all-GPT-4o extraction; chat: ID-correction + multi-field validation guards)",
@@ -890,6 +891,33 @@
     }
    },
    "note": "off-topic QA question not executed in this run (budget cap reached); verified live in rounds 3 and 4"
+  },
+  "chat_context_round7": {
+   "suite": "chat_eval --suite context (evals/fixtures/chat_context_cases.py)",
+   "model": "gpt-4o-mini (0 escalations)",
+   "passed": 23,
+   "executed": 25,
+   "by_kind": {
+    "review_correction": {
+     "cases": 16,
+     "passed": 16
+    },
+    "unlabeled": {
+     "cases": 7,
+     "passed": 5
+    },
+    "revert": {
+     "cases": 2,
+     "passed": 2
+    }
+   },
+   "fields_reverted_or_unexpectedly_changed": 0,
+   "replies_with_internal_jargon": 0,
+   "failed_cases": [
+    "en_unlabeled_card_then_id",
+    "he_unlabeled_id_then_card"
+   ],
+   "failure_mode": "bare ID+card answers: mini ignored the validation-guard note (EN: assumed ID-first; HE: stored ID only). Follow-up fixes (asked order in the inline note, order-mismatch rejection, guard round on GPT-4o) are mock-verified; live re-test pending approval."
   }
  },
  "round5_budget": {
@@ -918,6 +946,21 @@
   "tokens": {
    "input": 52154,
    "output": 1342
+  },
+  "cost": "unknown (unit prices not verified)"
+ },
+ "round7_budget": {
+  "approved_calls": 90,
+  "ledger_counted": 89,
+  "completed_model_calls": 77,
+  "rate_limited_retries": 12,
+  "by_model": {
+   "gpt-4o-mini": 77
+  },
+  "ocr_calls": 0,
+  "tokens": {
+   "input": 153646,
+   "output": 1671
   },
   "cost": "unknown (unit prices not verified)"
  }

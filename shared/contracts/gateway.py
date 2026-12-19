@@ -58,7 +58,14 @@ class RouteHint(BaseModel):
     # Origin service may request ONE escalation with a structured reason; the Gateway enforces policy.
     escalate: bool = False
     escalation_reason: (
-        Literal["schema_invalid", "evidence_unmapped", "tool_protocol_error", "ungrounded_answer"] | None
+        Literal[
+            "schema_invalid",
+            "evidence_unmapped",
+            "tool_protocol_error",
+            "unapplied_user_values",
+            "ungrounded_answer",
+        ]
+        | None
     ) = None
 
 

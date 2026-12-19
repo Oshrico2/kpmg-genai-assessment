@@ -91,6 +91,7 @@ class TurnContext:
     reference_errors: int = 0  # objective "wrong reference" mistakes by the model (escalation signal)
     current_tokens: set[str] = field(default_factory=set)  # refs minted from the LATEST user message only
     profile_changed: bool = False  # any field updated during this request
+    order_map: dict[str, str] = field(default_factory=dict)  # bare 9-digit ref -> field, by the asked order
 
 
 def parse_args(raw: str, allowed: set[str]) -> dict[str, Any]:
@@ -179,6 +180,24 @@ def _stale_invalid_reference(
         "latest_message_references": candidates,
         "hint": "this reference comes from an earlier message and is invalid; the user's latest message "
         "contains new 9-digit reference(s) - use the one the user gave for this field",
+    }
+
+
+def _order_mismatch(field_name: str, value: object, ctx: TurnContext) -> dict | None:
+    """Deterministic guard: bare 9-digit answers map to the ID / card fields in the order the assistant asked for them
+    (only when that mapping is consistent and valid). Assigning such a reference to the other field is rejected with
+    the expected field, so the model retries in the same turn."""
+    if field_name not in ("idNumber", "cardNumber") or not isinstance(value, str):
+        return None
+    toks = [f"[[{k}{n}_{x}]]" for k, n, x in TOKEN_RE.findall(value)]
+    if len(toks) != 1 or ctx.order_map.get(toks[0], field_name) == field_name:
+        return None
+    return {
+        "field": field_name,
+        "reason": "answer_order_mismatch",
+        "expected_field": ctx.order_map[toks[0]],
+        "hint": "the user answered your question with bare numbers in the order you asked; this reference answers "
+        "the expected_field - retry with the references in that order",
     }
 
 
@@ -296,7 +315,7 @@ def execute_collect_tool(name: str, raw_args: str, ctx: TurnContext, sign_fn) ->
                     f
                 )  # validated value stays; not reported as invalid (it is not the user's new input)
                 continue
-            stale = _stale_invalid_reference(f, v, reason, ctx)
+            stale = _order_mismatch(f, v, ctx) or _stale_invalid_reference(f, v, reason, ctx)
             if stale:
                 ctx.reference_errors += 1
                 invalid.append(stale)

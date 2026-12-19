@@ -232,7 +232,11 @@ def _is_cue(word: str, cues: set[str]) -> bool:
 
 
 def unapplied_user_values(
-    current: str, refmap: RefMap, state: ChatState, pending: list[str] | None = None
+    current: str,
+    refmap: RefMap,
+    state: ChatState,
+    pending: list[str] | None = None,
+    order_map: dict[str, str] | None = None,
 ) -> str | None:
     """Deterministic validation after a collection turn.
 
@@ -386,11 +390,17 @@ def unapplied_user_values(
     # Unlabelled answers, resolved by the order of the assistant's previous question (one-to-one only).
     status = pv.field_status(state.profile)
     p9 = [f for f in pending if f in ("idNumber", "cardNumber") and f not in found]
-    if unlabelled9 and len(unlabelled9) == len(p9):
-        for f, tok in zip(p9, unlabelled9, strict=True):
-            digits = "".join(c for c in refmap.get(tok).original if c.isdigit())
-            if pv.check_field(f, digits).reason is None:
-                found.setdefault(f, set()).add(tok)
+    pairs = list(zip(p9, unlabelled9, strict=False)) if unlabelled9 and len(unlabelled9) == len(p9) else []
+    # all-or-nothing: if any value fails its field's validation (e.g. the user answered in a different order and the
+    # "ID" fails its checksum), the order is not trustworthy -> leave it to the model
+    if pairs and all(
+        pv.check_field(f, "".join(c for c in refmap.get(tok).original if c.isdigit())).reason is None
+        for f, tok in pairs
+    ):
+        for f, tok in pairs:
+            found.setdefault(f, set()).add(tok)
+            if order_map is not None:
+                order_map[tok] = f
     elif len(unlabelled9) == 1 and not p9 and state.phase == "collect":
         gaps = [f for f in ("idNumber", "cardNumber") if status[f] != "valid" and f not in found]
         if len(gaps) == 1:  # only one 9-digit field still missing: the bare number can only be that one
@@ -442,14 +452,18 @@ def unapplied_user_values(
 unapplied_labeled_identifiers = unapplied_user_values  # backwards-compatible name
 
 
-def _with_inline_legend(text: str, refmap: RefMap) -> str:
-    """Append a value-free note right after the message: which digit references have how many digits."""
+def _with_inline_legend(text: str, refmap: RefMap, asked: list[str] | None = None) -> str:
+    """Append a value-free note right after the message: which digit references have how many digits, and (latest
+    message only) which fields the assistant's previous question asked for, in order."""
     notes = []
     for tok in dict.fromkeys(m.group(0) for m in TOKEN_RE.finditer(text)):
         entry = refmap.get(tok)
         if entry.kind.value == "D":
             notes.append(f"{tok}={sum(c.isdigit() for c in entry.original)} digits")
-    return text + (f"\n(references: {', '.join(notes)})" if notes else "")
+    if not notes:
+        return text
+    order = f"; your previous question asked for, in order: {', '.join(asked)}" if asked else ""
+    return text + f"\n(references: {', '.join(notes)}{order})"
 
 
 def _prompt(name: str) -> str:
@@ -602,10 +616,12 @@ class ChatOrchestrator:
             message, refmap, vocab, policy=COLLECT_POLICY, known_values=known, provenance="user:cur"
         )
         user_tokens.update(m.group(0) for m in TOKEN_RE.finditer(current))
-        current = _with_inline_legend(current, refmap)
+        pending = pending_fields(state)
+        current = _with_inline_legend(current, refmap, pending)
 
         current_tokens = {m.group(0) for m in TOKEN_RE.finditer(current)}
-        pending = pending_fields(state)
+        order_map: dict[str, str] = {}
+        unapplied_user_values(current, refmap, state, pending, order_map)  # bare answers -> asked fields
         ctx = TurnContext(
             state=state,
             refmap=refmap,
@@ -613,6 +629,7 @@ class ChatOrchestrator:
             user_tokens=user_tokens,
             events=events,
             current_tokens=current_tokens,
+            order_map=order_map,
         )
         context = {
             "phase": state.phase,
@@ -631,6 +648,7 @@ class ChatOrchestrator:
         protocol_errors = 0
         escalated = False
         guard_used = False
+        guard_escalated = False
         started_in_review = state.phase == "review"
         masked_known = set(known)
         for round_no in range(MAX_COLLECT_ROUNDS + 2):  # +2 reserved for the deterministic validation guard
@@ -640,6 +658,10 @@ class ChatOrchestrator:
             route = RouteHint()
             if protocol_errors and not escalated:
                 route, escalated = RouteHint(escalate=True, escalation_reason="tool_protocol_error"), True
+            elif guard_used and not guard_escalated and not escalated:
+                # the default model already missed explicit values once -> the guard round uses the stronger model
+                route = RouteHint(escalate=True, escalation_reason="unapplied_user_values")
+                guard_escalated = escalated = True
             req = GatewayChatRequest(
                 purpose=Purpose.COLLECT_USER,
                 messages=messages,

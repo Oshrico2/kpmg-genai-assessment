@@ -105,6 +105,11 @@ to superseded values, unrecognized bare answers and leaked hints such as "age (0
 6. *Review refresh:* when a change leaves the profile complete outside review, the refreshed read-only summary (new
    revision) is shown — a correction is always visible for explicit confirmation even if the model forgets
    `request_confirmation`. Confirmation itself is unchanged (explicit approval of the current revision only).
+7. *Bare ID/card order (after the live run):* the inline note after the latest user message also states the fields
+   the previous question asked for, in order; a bare 9-digit reference that the order maps to one field but the model
+   assigns to the other is rejected as `answer_order_mismatch` with the expected field (same-turn retry, one
+   escalation); the order is trusted only if every mapped value passes validation. The validation guard's single
+   extra round runs on GPT-4o (`escalation:unapplied_user_values`), because mini ignored the note twice live.
 Prompt `collect_user_v2` states the partial-update, pending-question and internal-feedback rules.
 Tests: `tests/integration/test_chat_context.py` (shared scenario set `evals/fixtures/chat_context_cases.py`: 8 fields ×
 HE/EN review corrections, 7 bare-answer cases, 2 revert cases; plus scripted "live failure mode" models); a mutation

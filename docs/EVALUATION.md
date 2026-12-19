@@ -12,17 +12,28 @@ Manual testing (owner) found: review corrections not reliably saved, corrected f
 bare answers in question order not recognized, and internal hints shown to the user ("age (0 digits)"). Root causes
 and fixes: see AI_DESIGN.md → "Conversation context & partial updates".
 
-| Scenario set (`evals/fixtures/chat_context_cases.py`) | Cases | Mock | Live |
+| Scenario set (`evals/fixtures/chat_context_cases.py`) | Cases | Mock | Live (GPT-4o mini, 1 run) |
 |---|---|---|---|
-| Single-field correction during review — all 8 fields × HE/EN (history contains an invalid ID and a superseded age) | 16 | **16/16** | not run (needs approval) |
-| Bare answers in question order (ID+card both orders, HE+EN; age+HMO+tier; names HE/EN; age) | 7 | **7/7** | not run |
-| Correction survives a later change (HE/EN) | 2 | **2/2** | not run |
-| Fields reverted / unexpectedly changed · replies with internal jargon | — | **0 · 0** | — |
+| Single-field correction during review — all 8 fields × HE/EN (history contains an invalid ID and a superseded age) | 16 | **16/16** | **16/16** |
+| Bare answers in question order (ID+card both orders, HE+EN; age+HMO+tier; names HE/EN; age) | 7 | **7/7** | 5/7 |
+| Correction survives a later change (HE/EN) | 2 | **2/2** | **2/2** |
+| Fields reverted / unexpectedly changed · replies with internal jargon | — | **0 · 0** | **0 · 0** |
 
+Live failures (both bare ID+card answers): `en_unlabeled_card_then_id` — mini assumed ID-first, the "ID" failed its
+checksum, and it ignored the code note with the right order; `he_unlabeled_id_then_card` — ID stored, the card in the
+code note ignored. The guard detected both correctly; the model did not apply the note. **Follow-up fixes** (mock-
+verified, 3 scripted tests + mutation check 4/4; live re-test pending approval): the asked order is written in the
+inline note right after the user's numbers; assigning an order-mapped bare number to the other field is rejected
+(`answer_order_mismatch`, expected field returned → same-turn retry + one escalation); the guard's extra round runs on
+GPT-4o (`escalation:unapplied_user_values`). The order is only trusted if every mapped value passes its field's
+validation (otherwise the model decides).
+
+Round-7 live usage: 90 approved; ledger counted 89 = 77 completed mini calls + 12 rate-limited (HTTP 429) retries;
+153,646 input / 1,671 output tokens; 0 escalations; cost unknown. Dry run first on the live code path (mock Gateway).
 Mock = deterministic mock provider (protocol evidence, not model quality); 74 mock calls. Scripted "live failure
 mode" tests additionally cover a model that re-sends stale references, ignores bare answers until the code note,
 passes a word reference as the age, stores a common-word name literally, or forgets `request_confirmation`.
-Live command (billed): `python -m evals.runners.chat_eval --suite context --live --confirm-live` (≈ 75–90 calls).
+Live command (billed): `python -m evals.runners.chat_eval --suite context --live --confirm-live` (≈ 80–90 calls).
 
 ## Final chat results (round 6 — final implementation; owner-approved 40 calls, all used)
 

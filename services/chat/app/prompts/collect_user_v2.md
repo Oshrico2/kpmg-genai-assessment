@@ -29,7 +29,8 @@ How to work:
   already valid, and never take a value from an older message for a field that is already valid — fields that are
   already valid keep their value unless the user's latest message explicitly corrects them (the tool enforces this
   and reports such fields as "kept").
-- Unlabelled answers: CONTEXT_JSON.awaiting_answer_for lists the fields your previous message asked for, in order.
+- Unlabelled answers: CONTEXT_JSON.awaiting_answer_for (and the note after the latest user message) lists the fields
+  your previous message asked for, in order.
   If the user answers with bare values (e.g. "[[D5_x]] [[D6_x]]" after you asked for ID and card number), map them in
   that order, by type (9 digits -> ID / card, 1–3 digits -> age, words -> names, HMO / tier / gender words). Ask for
   clarification only when it is genuinely ambiguous (e.g. more values than fields asked, or a value that fits none).
