@@ -6,6 +6,33 @@
 > documents and the supplied assignment examples only. Small samples: read them as evidence of behavior, not as
 > statistically robust accuracy.
 
+## Follow-up and ambiguous Q&A questions (round 9 — context-aware retrieval)
+
+Owner's manual RAG test (Maccabi silver): "ומה לגבי טיפולי שורש?" was answered "not available", while the explicit
+question returned the 40% root-canal discount. Metrics of that session: every Q&A turn retrieved 4 sources above the
+threshold, i.e. the right record was simply not among them. Root cause: short questions were embedded together with
+the previous question (single query), so the previous topic crowded the newly named service out of the top-4. Fix:
+AI_DESIGN.md → Part 2 "Context-aware query rewriting".
+
+| Set (`evals/fixtures/chat_followup_cases.py`, `--suite followup`) | Cases | Mock, supplied KB | Mock, synthetic KB (CI) |
+|---|---|---|---|
+| Follow-up naming another service (the reported failure; HE ×2, EN ×2) | 4 | **4/4** | **4/4** |
+| Topic-less follow-ups ("וכמה טיפולים מגיעים לי בשנה?", "what does it include?") | 2 | **2/2** | **2/2** |
+| Pronoun-only follow-ups ("ומה כולל את זה?", "is that every year?") | 2 | **2/2** | **2/2** |
+| Other tier / other HMO follow-ups (sources stay in the user's HMO/tier) | 2 | **2/2** | **2/2** |
+| Off-topic follow-ups (weather, flight, flu vaccine): no evidence borrowed from the previous topic | 3 | **3/3** | **3/3** |
+| Self-contained control question | 1 | **1/1** | **1/1** |
+| Results outside the user's HMO/tier | — | **0** | **0** |
+
+A case passes when the expected record is retrieved AND cited in the end-to-end answer (stateless API, confirmed QA
+state). Ablation on the same index/filter: the legacy query retrieves 13/14 in the lexical mock space, but the
+expected record sits at **rank 4 → 1** for the "new service" follow-ups after an unrelated question (rank 2 → 1 for
+EN glasses) — at the edge of the top-4 that the live ADA space (compressed cosines) crosses; and the legacy query lent
+dental evidence to the off-topic weather follow-up. Existing suites unchanged: retrieval hit@1/hit@4 1.0/1.0, 0
+wrong-scope, off-topic no-evidence 1.0 (mock); collection, context 25/25, manual 12/12. **Live not yet run** (needs
+approval): `python -m evals.runners.chat_eval --suite followup --live --confirm-live --index-dir knowledge/index_live`
+(≈ 14 retrieval embeddings + ≈ 70 end-to-end calls; `--pause` for rate limits).
+
 ## Manual live-testing replay (round 8 — names, bare answers, rule-text PII, small talk)
 
 The owner's manual live conversation (prompt v3) showed: the user's ID printed inside the card digit-count rule;

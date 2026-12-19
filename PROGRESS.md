@@ -79,6 +79,14 @@ ZIP `Home-Assignment-GenAI-KPMG-caf77ef…zip` (project root, git-ignored); read
   bare ages, round-7 bare ID+card cases, corrections, small talk all pass live; 0 duplicated names, 0 reverted
   fields, 0 jargon, 0 identity values in 51 outgoing requests; narration heuristic 3/16 replies.
 
+- 2026-12-19 round 9 (no live calls): manual RAG test — Maccabi silver "ומה לגבי טיפולי שורש?" → "not available"
+  (explicit question correct). Session metrics: 4 sources above threshold every turn → the record was not in the
+  top-4. Root cause: short questions were embedded together with the previous question. Fix: context-aware query
+  rewriting (standalone lead-stripped query + contextual query for follow-ups, one embedding request, primary hits
+  first, off-topic follow-ups never get the previous topic), prompt `qa_v2`. New HE/EN follow-up/ambiguous eval
+  (14 cases) 14/14 mock on both KBs; ablation rank 4 → 1; HMO/tier filter and out-of-scope safeguards unchanged
+  (0 wrong-scope, OOS 1.0). Mutation check: legacy query fails 3 integration tests. Live run pending approval.
+
 ## CI
 Latest run before live work: lint-test ✅, e2e ✅, docker ✅ (GitHub Actions).
 

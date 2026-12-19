@@ -17,7 +17,7 @@
 |---|---|---|
 | `extract_v2` | `services/extraction/app/prompts/extract_v2.md` | map masked layout references to the exact form, using `near_labels` (v1 kept for comparison) |
 | `collect_user_v4` | `services/chat/app/prompts/collect_user_v4.md` | LLM-managed profile collection with tools |
-| `qa_v1` | `services/chat/app/prompts/qa_v1.md` | grounded Q&A from filtered sources, JSON answer + `source_ids` |
+| `qa_v2` | `services/chat/app/prompts/qa_v2.md` | grounded Q&A from filtered sources, follow-up interpretation, search before "not available", JSON answer + `source_ids` |
 
 All prompts: treat inputs as untrusted data, never invent values, empty/"not available" over guessing, reply in the
 user's language (Hebrew/English). Prompt versions are sent to the Gateway and recorded in eval reports.
@@ -160,8 +160,21 @@ repeated protocol errors → one escalation (`tool_protocol_error`).
   mock = lexical feature hashing (labeled).
 - **Query:** deterministic filter to the **validated** HMO and tier (plus tier-agnostic contact/overview records) →
   cosine ranking with stable tie-break → top-4 above a threshold (mock 0.10; live **0.765**, calibrated on 36 labeled
-  queries — ADA-002 in-/out-of-scope scores overlap, so off-topic questions are also handled by the prompt and checks). No evidence → the model says the information is not in the knowledge base. Short follow-ups are expanded
-  with the previous question.
+  queries — ADA-002 in-/out-of-scope scores overlap, so off-topic questions are also handled by the prompt and checks). No evidence → the model says the information is not in the knowledge base.
+- **Context-aware query rewriting (round 9):** previously any question under 6 words was embedded *together with* the
+  previous question; after a question about another service the old topic dominated the single vector and the newly
+  named service fell out of the top-4 (owner, Maccabi silver: "ומה לגבי טיפולי שורש?" → "not available"; mock space:
+  rank 4 at the cut-off). Now `rewrite_queries` (deterministic, sanitized text only, references removed) builds:
+  (1) the current question with its conversational lead-in stripped ("and what about X?" / "ומה לגבי X?" → "X?");
+  (2) for follow-ups (short, "and/what about/ומה/וגם" lead-ins, pronouns) also "previous question + current".
+  A follow-up that names a service keeps its standalone query primary; a follow-up without a topic of its own
+  ("וכמה טיפולים?", "what does it include?", "ומה במסלול זהב?") leads with the contextual query. Out-of-scope
+  safeguard: if the current question's topic words do not occur in the knowledge base ("ומה לגבי מזג האוויר מחר?",
+  "האם חיסון שפעת כלול?"), no contextual query is added, so the previous topic never lends it evidence. Both queries
+  go in ONE embedding request; each search uses the same HMO/tier filter and threshold; `merge_hits` keeps the primary
+  query's top-3 first, then the contextual additions (≤ 6 sources). Prompt `qa_v2`: interpret follow-ups, check the
+  sources under any name and call `search_medical_services` before saying a named service is unavailable, clarify
+  genuinely ambiguous questions, answer other-HMO/tier questions for the user's own plan only.
 - **Answer validation:** cited ids ⊆ provided sources; every number/percentage in the answer must appear in the cited
   sources; otherwise one escalation, then a deterministic answer quoting the top sources. Citations are displayed with
   file + service + tier.

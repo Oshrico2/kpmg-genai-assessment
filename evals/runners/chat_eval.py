@@ -7,6 +7,9 @@
     python -m evals.runners.chat_eval --suite context --live --confirm-live   # BILLED (~3 calls per turn)
     python -m evals.runners.chat_eval --suite manual     # round-8 manual-testing scenarios (mock dry run)
     python -m evals.runners.chat_eval --suite manual --live --confirm-live    # BILLED (12 cases, 16 turns)
+    python -m evals.runners.chat_eval --suite followup --real-kb   # follow-up / ambiguous Q&A (HE+EN), mock
+    python -m evals.runners.chat_eval --suite followup --live --confirm-live --index-dir knowledge/index_live
+                                                         # BILLED (~13 retrieval + ~60 end-to-end calls)
 
 Persisted reports contain metrics, case ids and outcome codes only — never message text or profile values.
 """
@@ -27,6 +30,7 @@ import httpx
 
 from evals.fixtures.chat_context_cases import CASES as CONTEXT_CASES
 from evals.fixtures.chat_context_cases import score as context_score
+from evals.fixtures.chat_followup_cases import CASES as FOLLOWUP_CASES
 from evals.fixtures.chat_manual_cases import CANARIES as MANUAL_CANARIES
 from evals.fixtures.chat_manual_cases import CASES as MANUAL_CASES
 from evals.fixtures.chat_manual_cases import score as manual_score
@@ -36,7 +40,7 @@ from services.chat.app.main import create_app as chat_app
 from shared.contracts.errors import ServiceError
 from shared.gateway_client import GatewayClient
 from shared.privacy.refs import TOKEN_RE, RefMap
-from shared.privacy.text_sanitizer import sanitize_text
+from shared.privacy.text_sanitizer import QA_POLICY, sanitize_text
 from shared.privacy.vocabulary import get_vocabulary
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -474,6 +478,190 @@ async def manual_suite(chat, ckpt: Checkpoint, pause_s: float = 0.0, cases: list
     }
 
 
+FOLLOWUP_PROFILE = {
+    "firstName": "Dana",
+    "lastName": "Rosenfeld",
+    "idNumber": "000000018",
+    "gender": "female",
+    "age": 41,
+    "cardNumber": "012345678",
+}
+
+
+def _wrong_scope(hits, hmo: str, tier: str) -> int:
+    return sum(1 for h in hits if h.record["hmo"] not in (hmo, None) or h.record["tier"] not in (tier, None))
+
+
+def _legacy_query(question: str, previous: str) -> str:
+    """The pre-round-9 retrieval query: previous question prepended to any question under 6 words."""
+    q = TOKEN_RE.sub(" ", question)
+    return (TOKEN_RE.sub(" ", previous) + " " + q) if previous and len(q.split()) < 6 else q
+
+
+PRIOR_ANSWER = {
+    "he": "זה מה שמופיע בבסיס הידע עבור המסלול שלך.",
+    "en": "Here is what the knowledge base says for your plan.",
+}
+
+
+def _numbers(text: str) -> set[str]:
+    return set(re.findall(r"\d+(?:[.,]\d+)?", text or ""))
+
+
+async def followup_suite(chat, app, gw, ckpt: Checkpoint, pause_s: float = 0.0) -> dict:
+    """Follow-up / paraphrase / ambiguous / topic-change / out-of-scope questions (HE+EN).
+
+    A. Retrieval ablation on the same index and HMO/tier filter: legacy single query vs context-aware queries (all
+       queries of all cases in 1-2 batched embedding requests): expected-record hit and rank, isolation.
+    B. End-to-end answer for the LAST turn through the stateless API (confirmed QA state; earlier turns given as
+       history with a neutral prior answer, so only the evaluated turn is billed): citation accuracy, the expected
+       record's number in the answer, cited-source isolation."""
+    from services.chat.app.orchestrator import merge_hits, rewrite_queries
+    from shared.contracts.chat import ChatState
+    from shared.contracts.gateway import EmbeddingPurpose, EmbeddingRequest
+    from shared.privacy.vocabulary import get_vocabulary
+
+    orch = app.state.orchestrator
+    index, s = orch.index, orch.s
+    vocab = get_vocabulary(15_000, orch.kb_terms)
+
+    # ---- A. retrieval ablation (batched) ----
+    CountingGateway.suite = "followup_retrieval"
+    plans, inputs = [], []
+    for case in FOLLOWUP_CASES:
+        rm = RefMap()
+        turns = [sanitize_text(t, rm, vocab, policy=QA_POLICY, provenance="user:h") for t in case["turns"]]
+        prev, cur = (turns[-2] if len(turns) > 1 else ""), turns[-1]
+        qs = [_legacy_query(cur, prev), *rewrite_queries(cur, prev, orch.kb_terms)]
+        plans.append((case, len(inputs), len(qs)))
+        inputs.extend(qs)
+    vectors, mode = [], "mock"
+    for k in range(0, len(inputs), 64):
+        emb = await gw.embed(EmbeddingRequest(purpose=EmbeddingPurpose.QUERY, inputs=inputs[k : k + 64]))
+        vectors.extend(emb.vectors)
+        mode = emb.mode
+    if mode != index.mode:
+        raise SystemExit(f"index is {index.mode} but the Gateway embeds in {mode} mode")
+    thr = s.rag_threshold_live if mode == "live" else s.rag_threshold_mock
+
+    # ---- B. end-to-end answers ----
+    CountingGateway.suite = "followup_answer"
+    rows = []
+    for case, start, n in plans:
+        hmo, tier, exp = case["hmo"], case["tier"], case["expect"]
+        vecs = vectors[start : start + n]
+        per = [index.search(v, hmo=hmo, tier=tier, top_k=s.rag_top_k, threshold=thr) for v in vecs]
+        legacy_hits, new_hits = per[0], merge_hits(per[1:], s.rag_top_k)
+        deep = [h.record["id"] for h in index.search(vecs[0], hmo=hmo, tier=tier, top_k=400, threshold=-1.0)]
+        new_ids = [h.record["id"] for h in new_hits]
+        legacy_rank = deep.index(exp) + 1 if exp in deep else None
+        new_rank = new_ids.index(exp) + 1 if exp in new_ids else None
+
+        st = ChatState.model_validate(
+            {
+                "phase": "qa",
+                "profile": {**FOLLOWUP_PROFILE, "hmo": hmo, "tier": tier},
+                "profileRevision": 8,
+                "history": [
+                    item
+                    for q in case["turns"][:-1]
+                    for item in (
+                        {"role": "user", "content": q, "phase": "qa"},
+                        {"role": "assistant", "content": PRIOR_ANSWER[case["locale"]], "phase": "qa"},
+                    )
+                ],
+            }
+        )
+        state = {**json.loads(st.model_dump_json()), "confirmation": {"revision": 8, "token": orch.sign(st)}}
+        code, body = await _post(
+            chat, {"state": state, "message": case["turns"][-1], "locale": case["locale"]}
+        )
+        error = None if code == 200 else body["error"]["code"]
+        if pause_s:
+            await asyncio.sleep(pause_s)
+        sources = body.get("sources", []) if not error else []
+        cited = [src["id"] for src in sources]
+        reply = body.get("reply", "") if not error else ""
+        cited_scope_ok = all(
+            src.get("hmo") in (hmo, None) and src.get("tier") in (tier, None) for src in sources
+        )
+        wrong_scope = _wrong_scope(new_hits, hmo, tier)
+        number_ok = None
+        clarified = None
+        if exp is None and case["kind"] == "out_of_scope":
+            forbid = case["forbid"]
+            e2e_ok = not any(c.startswith(forbid) for c in cited) and error is None
+            retrieval_ok = not any(i.startswith(forbid) for i in new_ids)
+            legacy_ok = not any(h.record["id"].startswith(forbid) for h in legacy_hits)
+        elif exp is None:  # ambiguous without context: isolation only; clarification reported (heuristic)
+            e2e_ok, retrieval_ok, legacy_ok = error is None, True, True
+            clarified = "?" in reply
+        else:
+            e2e_ok = exp in cited and error is None
+            retrieval_ok, legacy_ok = exp in new_ids, exp in [h.record["id"] for h in legacy_hits]
+            expected_numbers = _numbers(index.by_id[exp]["benefit"])
+            number_ok = (expected_numbers <= _numbers(reply)) if expected_numbers else None
+        row = {
+            "case": case["id"],
+            "kind": case["kind"],
+            "locale": case["locale"],
+            "queries": n - 1,
+            "retrieval_ok": retrieval_ok,
+            "legacy_retrieval_ok": legacy_ok,
+            "expected_rank_legacy": legacy_rank,  # rank for the legacy query (unthresholded, filtered)
+            "expected_rank_new": new_rank,  # position among the sources given to the model
+            "sources": len(new_hits),
+            "wrong_scope_results": wrong_scope,
+            "cited": len(cited),
+            "answer_cites_expected": e2e_ok,
+            "cited_precision": (round(1 / len(cited), 3) if exp in cited else 0.0) if exp and cited else None,
+            "expected_number_in_answer": number_ok,
+            "cited_scope_ok": cited_scope_ok,
+            "clarifying_question": clarified,
+            "error": error,
+            "passed": retrieval_ok
+            and e2e_ok
+            and cited_scope_ok
+            and wrong_scope == 0
+            and number_ok is not False,
+        }
+        ckpt.write("followup", row)
+        rows.append(row)
+        if error == "BUDGET_EXCEEDED":
+            break
+
+    def mrr(key: str) -> float:
+        ranked = [r for r in rows if r["kind"] not in ("out_of_scope", "ambiguous")]
+        return round(sum(1 / r[key] for r in ranked if r[key]) / max(1, len(ranked)), 3)
+
+    by_kind: dict[str, dict] = {}
+    for r in rows:
+        k = by_kind.setdefault(r["kind"], {"cases": 0, "passed": 0, "legacy_retrieval_ok": 0})
+        k["cases"] += 1
+        k["passed"] += int(r["passed"])
+        k["legacy_retrieval_ok"] += int(r["legacy_retrieval_ok"])
+    with_numbers = [r for r in rows if r["expected_number_in_answer"] is not None]
+    return {
+        "cases": rows,
+        "executed": len(rows),
+        "defined": len(FOLLOWUP_CASES),
+        "passed": sum(r["passed"] for r in rows),
+        "retrieval_ok": sum(r["retrieval_ok"] for r in rows),
+        "legacy_retrieval_ok": sum(r["legacy_retrieval_ok"] for r in rows),
+        "mrr_expected_legacy": mrr("expected_rank_legacy"),
+        "mrr_expected_new": mrr("expected_rank_new"),
+        "answer_cites_expected": sum(r["answer_cites_expected"] for r in rows),
+        "expected_number_in_answer": f"{sum(bool(r['expected_number_in_answer']) for r in with_numbers)}/"
+        f"{len(with_numbers)}",
+        "wrong_scope_results": sum(r["wrong_scope_results"] for r in rows),
+        "cited_out_of_scope": sum(not r["cited_scope_ok"] for r in rows),
+        "embedding_requests_retrieval_ablation": -(-len(inputs) // 64),
+        "by_kind": by_kind,
+        "note": "out_of_scope: no evidence borrowed from the previous topic; ambiguous: isolation only "
+        "(clarifying_question is a heuristic); legacy = previous question prepended to questions under 6 words",
+    }
+
+
 async def run(args) -> dict:
     if args.live:
         gw = CountingGateway(
@@ -516,6 +704,21 @@ async def run(args) -> dict:
         else "LIVE run",
         "checkpoint": str(ckpt.path.relative_to(ROOT)),
     }
+    if args.suite == "followup":
+        report["followup"] = await followup_suite(chat, app, gw, ckpt, pause_s=args.pause)
+        u = CountingGateway.usage.get("followup_answer", {})
+        n = max(1, report["followup"]["executed"])
+        report["followup"]["tokens_per_answered_question"] = {
+            "input": round(u.get("input_tokens", 0) / n),
+            "output": round(u.get("output_tokens", 0) / n),
+            "chat_calls": round(u.get("chat_calls", 0) / n, 2),
+            "embedding_calls": round(u.get("embedding_calls", 0) / n, 2),
+        }
+        report["usage_by_suite"] = CountingGateway.usage
+        report["duration_s"] = round(time.perf_counter() - t0, 2)
+        await chat.aclose()
+        await gw.aclose()
+        return report
     if args.suite == "manual":
         CountingGateway.suite = "manual"
         cases = None
@@ -598,7 +801,7 @@ def main() -> None:
     ap.add_argument("--index-dir", default="", help="explicit index directory (e.g. knowledge/index_live)")
     ap.add_argument("--case", default="", help="only this collection case (focused re-test)")
     ap.add_argument("--repeat", type=int, default=1, help="repetitions of --case")
-    ap.add_argument("--suite", choices=["all", "context", "manual"], default="all")
+    ap.add_argument("--suite", choices=["all", "context", "manual", "followup"], default="all")
     ap.add_argument("--pause", type=float, default=0.0, help="seconds between turns (live rate limits)")
     ap.add_argument("--live", action="store_true")
     ap.add_argument("--confirm-live", action="store_true")
@@ -615,9 +818,29 @@ def main() -> None:
     )
     if a.suite == "context":
         name = f"chat_context_{report['mode']}"
+    if a.suite == "followup":
+        name = f"chat_followup_{report['mode']}_{'realkb' if a.real_kb or a.index_dir else 'synkb'}"
     if a.suite == "manual":
         name = f"chat_manual_{report['mode']}" + (f"_{a.case}_x{a.repeat}" if a.case else "")
     (out / f"{name}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    if a.suite == "followup":
+        c = report["followup"]
+        print(
+            f"{name}: passed {c['passed']}/{c['executed']} retrieval {c['retrieval_ok']} (legacy "
+            f"{c['legacy_retrieval_ok']}) MRR {c['mrr_expected_legacy']}->{c['mrr_expected_new']} answer_cites "
+            f"{c['answer_cites_expected']} numbers {c['expected_number_in_answer']} wrong_scope "
+            f"{c['wrong_scope_results']} cited_out_of_scope {c['cited_out_of_scope']} "
+            f"per_q={c['tokens_per_answered_question']} usage={report['usage_by_suite']}"
+        )
+        for r in c["cases"]:
+            print(
+                f"  {'PASS' if r['passed'] else 'FAIL'} {r['case']} q={r['queries']} ret={r['retrieval_ok']} "
+                f"legacy={r['legacy_retrieval_ok']} rank={r['expected_rank_legacy']}->{r['expected_rank_new']} "
+                f"e2e={r['answer_cites_expected']} num={r['expected_number_in_answer']} cited={r['cited']} "
+                f"src={r['sources']} clar={r['clarifying_question']} "
+                f"scope={r['wrong_scope_results']} err={r['error']}"
+            )
+        return
     if a.suite == "manual":
         c = report["manual"]
         print(

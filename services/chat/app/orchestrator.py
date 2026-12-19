@@ -57,12 +57,12 @@ from shared.privacy.text_sanitizer import (
     mask_known_values,
     sanitize_text,
 )
-from shared.privacy.vocabulary import MEDICAL_TERMS_EN, get_vocabulary
+from shared.privacy.vocabulary import FUNCTION_WORDS_EN, FUNCTION_WORDS_HE, MEDICAL_TERMS_EN, get_vocabulary
 
 logger = logging.getLogger("chat")
 PROMPTS = Path(__file__).parent / "prompts"
 COLLECT_PROMPT_VERSION = "collect_user_v4"
-QA_PROMPT_VERSION = "qa_v1"
+QA_PROMPT_VERSION = "qa_v2"
 MAX_COLLECT_ROUNDS = 4
 MAX_QA_ROUNDS = 2
 NUM_RE = re.compile(r"\d+(?:[.,]\d+)?%?")
@@ -551,6 +551,118 @@ def _with_inline_legend(
     return text + f"\n(references: {', '.join(notes) or 'none'}{''.join('; ' + e for e in extra)})"
 
 
+# Follow-up markers: "ומה לגבי ...", "וכמה ...", "וגם", "and what about ...", "what about ...", pronouns ("it", "זה").
+FOLLOW_UP_RE = re.compile(
+    rf"^\s*(?:ו(?=[{HE}])|גם\b|and\b|what\s+about\b|how\s+about\b|also\b)"
+    rf"|(?<![{HE}\w])(?:it|that|this|those|them|there|זה|זו|זאת|הזה|הזאת|אלה|אותו|אותה|בזה|לזה|עליו|עליה)(?![{HE}\w])",
+    re.IGNORECASE,
+)
+FOLLOW_UP_MAX_WORDS = 8
+# conversational lead-ins that carry no retrieval meaning ("and what about X?" -> "X?", "ומה לגבי X?" -> "X?")
+FOLLOW_UP_LEAD_RE = re.compile(
+    r"^\s*(?:(?:and\s+|so\s+)?(?:what|how)\s+about\s+|and\s+(?:also\s+)?|also\s+|"
+    r"ו?מה\s+(?:לגבי|עם|בנוגע\s+ל|בקשר\s+ל)\s*|וגם\s+|גם\s+)",
+    re.IGNORECASE,
+)
+# question / intent words that carry no topic of their own (never decide on- vs off-topic)
+GENERIC_QUESTION_WORDS = (
+    FUNCTION_WORDS_EN
+    | FUNCTION_WORDS_HE
+    | frozenset(
+        """
+    what about how many much which when where who why does do did can could would will is are was the a an and or
+    for my me i to of in on at with it that this those them there get gets receive entitled covered cover coverage
+    tier plan level phone number contact price cost costs also too please tell know discount percent treatments
+    include includes included including every year years yearly annual month monthly limit limits maximum often
+    long again more only available need needs referral approval wait waiting condition conditions still same
+    מה מי איך כמה האם מתי איפה למה לגבי בנוגע עם על של גם יש אין לי שלי אני זה זו זאת הזה הזאת מגיע מגיעים מגיעה
+    מקבל מקבלים מקבלת עולה עולים מחיר טלפון מספר בבקשה תודה אפשר רוצה לדעת ספר אותו אותה בזה לזה עליו עליה הנחה
+    כולל כוללת כוללים כל שנה בשנה שנתי חודש בחודש הגבלה מקסימום תנאים תנאי הפניה אישור המתנה עוד רק שוב צריך
+    gold silver bronze maccabi meuhedet clalit leumit hmo זהב כסף ארד מסלול מסלולים מכבי מאוחדת כללית לאומית קופה
+    טיפול טיפולים שירות שירותים service services כלול כלולה כלולים מכוסה מכוסים מגיעות זכאי זכאית
+    """.split()
+    )
+)
+
+
+def _topic_words(text: str) -> list[str]:
+    """Lower-cased content words: generic question words (also with Hebrew prefixes: "ומה", "וכמה") removed."""
+    out = []
+    for w in re.findall(rf"[A-Za-z{HE}]+", text.lower()):
+        base = w
+        for _ in range(2):
+            if base in GENERIC_QUESTION_WORDS or len(base) <= 2 or base[0] not in HEB_PREFIXES:
+                break
+            base = base[1:]
+        if len(w) > 1 and w not in GENERIC_QUESTION_WORDS and base not in GENERIC_QUESTION_WORDS:
+            out.append(w)
+    return out
+
+
+def _in_vocabulary(word: str, vocabulary: frozenset[str]) -> bool:
+    candidates = {word, word.rstrip("s"), word[:-2] if word.endswith("es") else word}
+    stripped = word
+    for _ in range(2):
+        if len(stripped) > 2 and stripped[0] in HEB_PREFIXES:
+            stripped = stripped[1:]
+            candidates.add(stripped)
+    return any(c in vocabulary for c in candidates)
+
+
+def rewrite_queries(
+    question: str, previous_question: str = "", kb_vocabulary: frozenset[str] | None = None
+) -> list[str]:
+    """Context-aware retrieval queries from SANITIZED text (references removed, so no masked value can leak).
+
+    1. The current question on its own - primary when it names a topic: "ומה לגבי טיפולי שורש?" names its own service
+       and must not be drowned by the previous topic (the old "previous + current" single query pushed the root-canal
+       record out of the top-K after a question about another service).
+    2. For a follow-up (short, or starting with "and / what about / ומה / וגם", or referring with a pronoun) the previous
+       question + the current one, so topic-less follow-ups ("וכמה טיפולים?", "and for my tier?") keep the topic.
+       Out-of-scope safeguard: when the current question has topic words and NONE of them occurs in the knowledge base
+       ("ומה לגבי מזג האוויר מחר?"), no context query is added - the previous topic must not lend it evidence.
+    """
+    current = re.sub(r"\s+", " ", TOKEN_RE.sub(" ", question)).strip()
+    previous = re.sub(r"\s+", " ", TOKEN_RE.sub(" ", previous_question)).strip()
+    follow_up = len(current.split()) < FOLLOW_UP_MAX_WORDS or bool(FOLLOW_UP_RE.search(current))
+    current = FOLLOW_UP_LEAD_RE.sub("", current).strip() or current  # embed the subject, not the lead-in
+    queries = [current] if current else []
+    topics = _topic_words(current)
+    off_topic = (
+        kb_vocabulary is not None
+        and bool(topics)
+        and not any(_in_vocabulary(w, kb_vocabulary) for w in topics)
+    )
+    if previous and follow_up and not off_topic:
+        contextual = f"{previous} {current}".strip()
+        # a question without a topic of its own ("what does it include?", "וכמה טיפולים?") is ABOUT the previous
+        # topic: the contextual query leads; a question naming a service keeps its standalone query first
+        queries = [contextual, current] if not topics else [current, contextual]
+    return queries
+
+
+def merge_hits(per_query: list[list[Hit]], top_k: int) -> list[Hit]:
+    """Merge per-query hits: the primary (standalone) query's top hits are always kept and come FIRST (the service the
+    user just named leads the context), then the context query's best new records; at most top_k + 2 sources."""
+    if len(per_query) == 1:
+        return per_query[0]
+    primary, *others = per_query
+    keep_primary = max(1, top_k - 1)
+    chosen: dict[str, Hit] = {h.record["id"]: h for h in primary[:keep_primary]}
+    extra_budget = top_k + 2 - len(chosen)
+    pool = sorted(
+        [h for hs in others for h in hs] + primary[keep_primary:],
+        key=lambda h: (-h.score, h.record["id"]),
+    )
+    for h in pool:
+        if extra_budget <= 0:
+            break
+        if h.record["id"] not in chosen:
+            chosen[h.record["id"]] = h
+            extra_budget -= 1
+    return list(chosen.values())  # primary hits (by score), then context additions (by score)
+
+
 def _prompt(name: str) -> str:
     return (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
 
@@ -573,6 +685,7 @@ class ChatOrchestrator:
         self.qa_prompt = _prompt(QA_PROMPT_VERSION)
         self.mode = "mock"
         self.gateway_mode: str | None = None  # last mode the Gateway reported (config /ready or any response)
+        self.kb_terms = frozenset(index.vocabulary | MEDICAL_TERMS_EN) if index is not None else None
 
     # ------------------------------------------------------------------ integrity
     def sign(self, state: ChatState) -> str:
@@ -923,12 +1036,10 @@ class ChatOrchestrator:
             for i, h in enumerate(qa_hist)
         ]
 
-        # Retrieval query: current question (+ previous question for short follow-ups), refs removed.
-        query = TOKEN_RE.sub(" ", question)
-        prev_user = [m.content for m in hist_msgs if m.role == "user"]
-        if prev_user and len(query.split()) < 6:
-            query = TOKEN_RE.sub(" ", prev_user[-1] or "") + " " + query
-        hits = await self._retrieve(query, hmo, tier, refmap, state)
+        # Context-aware retrieval queries (sanitized text only, references removed) - see rewrite_queries.
+        prev_user = [m.content or "" for m in hist_msgs if m.role == "user"]
+        queries = rewrite_queries(question, prev_user[-1] if prev_user else "", self.kb_terms)
+        hits = await self._retrieve(queries, hmo, tier, refmap, state)
         allowed: dict[str, Hit] = {h.record["id"]: h for h in hits}
 
         complexity = "complex" if (len(message.split()) > 30 or message.count("?") > 1) else "routine"
@@ -1016,22 +1127,34 @@ class ChatOrchestrator:
         ]
         return answer, refs
 
-    async def _retrieve(self, query: str, hmo: str, tier: str, refmap: RefMap, state: ChatState) -> list[Hit]:
+    async def _retrieve(
+        self, queries: str | list[str], hmo: str, tier: str, refmap: RefMap, state: ChatState
+    ) -> list[Hit]:
+        """Retrieve for one or more queries in ONE embedding request; every search uses the same deterministic
+        HMO/tier filter and threshold. Several queries are merged by ``merge_hits`` (the first query is primary)."""
         assert self.index is not None
-        if not query.strip():
+        queries = [q for q in ([queries] if isinstance(queries, str) else queries) if q.strip()]
+        if not queries:
             return []
-        self._origin_guard(query, refmap, state)
-        emb = await self.gateway.embed(EmbeddingRequest(purpose=EmbeddingPurpose.QUERY, inputs=[query]))
+        for q in queries:
+            self._origin_guard(q, refmap, state)
+        emb = await self.gateway.embed(EmbeddingRequest(purpose=EmbeddingPurpose.QUERY, inputs=queries))
         self.gateway_mode = emb.mode
         err = self._mode_mismatch(emb.mode)
         if err:
             raise err
         threshold = self.s.rag_threshold_live if emb.mode == "live" else self.s.rag_threshold_mock
-        hits = self.index.search(
-            emb.vectors[0], hmo=hmo, tier=tier, top_k=self.s.rag_top_k, threshold=threshold
-        )
+        per_query = [
+            self.index.search(vec, hmo=hmo, tier=tier, top_k=self.s.rag_top_k, threshold=threshold)
+            for vec in emb.vectors
+        ]
+        hits = merge_hits(per_query, self.s.rag_top_k)
         self.metrics.record(
-            "rag", rag_results=len(hits), rag_top_score=hits[0].score if hits else None, mode=self.mode
+            "rag",
+            rag_results=len(hits),
+            rag_top_score=hits[0].score if hits else None,
+            count=len(queries),
+            mode=self.mode,
         )
         return hits
 
