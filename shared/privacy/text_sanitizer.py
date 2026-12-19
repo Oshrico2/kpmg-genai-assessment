@@ -22,6 +22,7 @@ EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 # digit groups joined by single separators: 050-123 4567, 03.555.1234, 123456789
 DIGIT_RUN_RE = re.compile(r"(?<!\d)\+?\d(?:\d|[\-\s./](?=\d)){0,24}(?!\d)")
 WORD_RE = re.compile(r"[A-Za-z֐-׿][A-Za-z֐-׿'׳״\"\-]*")
+HEBREW_PREFIX_HYPHEN_RE = re.compile(r"[והבלמשכ]{1,2}[\-־]")
 
 NAME_CUES = [
     ("my", "name", "is"),
@@ -68,8 +69,27 @@ CUE_STOP = (
         "נקבה",
         "אישה",
         "גבר",
+        # another field label or a question ("what is your first name and last name?") is not a name
+        "first",
+        "last",
+        "name",
+        "surname",
+        "family",
+        "your",
+        "what",
+        "שם",
+        "ושם",
+        "משפחה",
+        "המשפחה",
+        "פרטי",
+        "הפרטי",
+        "שלך",
+        "מה",
     }
 )
+# filler between a name cue and the name: skipped without masking and without ending the cue
+# ("my last name is actually X", "השם הפרטי שלי הוא X")
+CUE_SKIP = {"is", "actually", "really", "just", "my", "שלי", "הוא", "היא", "בעצם", "זה"}
 
 
 @dataclass(frozen=True)
@@ -107,6 +127,11 @@ def _mask_known_values(text: str, refmap: RefMap, known_values: list[str], prove
     return text
 
 
+def mask_known_values(text: str, refmap: RefMap, known_values: list[str], provenance: str) -> str:
+    """Mask newly known profile values in already-sanitized text (existing refs are left untouched)."""
+    return _mask_known_values(text, refmap, known_values, provenance)
+
+
 def sanitize_text(
     text: str,
     refmap: RefMap,
@@ -122,6 +147,13 @@ def sanitize_text(
 
     text = EMAIL_RE.sub(lambda m: refmap.add(m.group(0), RefKind.EMAIL, provenance), text)
 
+    def _one(core: str) -> str:
+        return (
+            core
+            if len(_digits(core)) < policy.min_digit_run
+            else refmap.add(core, RefKind.DIGITS, provenance)
+        )
+
     def _digit_sub(m: re.Match[str]) -> str:
         raw = m.group(0)
         if len(_digits(raw)) < policy.min_digit_run:
@@ -129,6 +161,11 @@ def sanitize_text(
         # keep trailing sentence punctuation outside the ref
         core = raw.rstrip(".-/ ")
         tail = raw[len(core) :]
+        parts = re.split(r"(\s+)", core)
+        if len(parts) > 1 and any(len(_digits(g)) >= 7 for g in parts[0::2]):
+            # space-separated values ("000000018 012345678", "41 000000018") are separate answers, not one
+            # grouped number; short groups ("050 123 4567", "000 000 018") stay one value.
+            return "".join(g if i % 2 else _one(g) for i, g in enumerate(parts)) + tail
         return refmap.add(core, RefKind.DIGITS, provenance) + tail
 
     # Do not touch digits that are part of already-minted tokens.
@@ -176,8 +213,19 @@ def _mask_words(
         # already-masked tokens between words consume the cue (e.g. a known first name)
         cue_budget = max(0, cue_budget - len(TOKEN_RE.findall(between)))
         lw = word.lower()
+        if HEBREW_PREFIX_HYPHEN_RE.fullmatch(word):  # "ל-41", "ב-2020": a grammatical prefix, not a value
+            out.append(word)
+            pos = m.end()
+            sentence_start = False
+            continue
 
         mask = False
+        if cue_budget > 0 and lw in CUE_SKIP:
+            out.append(word)
+            pos = m.end()
+            sentence_start = False
+            recent = ([*recent, lw])[-3:]
+            continue
         if cue_budget > 0:
             if lw in CUE_STOP or lw.strip(",") in CUE_STOP:
                 cue_budget = 0

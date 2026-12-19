@@ -49,12 +49,12 @@ from shared.observability.logging import log_event
 from shared.observability.metrics import MetricsStore
 from shared.privacy import guard
 from shared.privacy.refs import TOKEN_RE, RefMap, UnknownRefError
-from shared.privacy.text_sanitizer import COLLECT_POLICY, QA_POLICY, sanitize_text
+from shared.privacy.text_sanitizer import COLLECT_POLICY, QA_POLICY, mask_known_values, sanitize_text
 from shared.privacy.vocabulary import MEDICAL_TERMS_EN, get_vocabulary
 
 logger = logging.getLogger("chat")
 PROMPTS = Path(__file__).parent / "prompts"
-COLLECT_PROMPT_VERSION = "collect_user_v1"
+COLLECT_PROMPT_VERSION = "collect_user_v2"
 QA_PROMPT_VERSION = "qa_v1"
 MAX_COLLECT_ROUNDS = 4
 MAX_QA_ROUNDS = 2
@@ -80,71 +80,295 @@ TEXT = {
 }
 
 
-ID_CUES = {"id", "ת.ז", "תז", 'ת"ז', "ת״ז", "זהות", "תעודת", "teudat"}
-CARD_CUES = {"card", "כרטיס", "הכרטיס"}
-AGE_CUES_BEFORE = {"age", "aged", "גיל", "בגיל", "הגיל", "בן", "בת", "i'm", "im", "am"}
+ID_CUES = {"id", "ת.ז", "תז", 'ת"ז', "ת״ז", "זהות", "תעודת", "teudat", "identity"}
+CARD_CUES = {"card", "כרטיס"}
+AGE_CUES_BEFORE = {"age", "aged", "גיל", "בן", "בת", "i'm", "im", "am"}
 AGE_CUES_AFTER = {"years", "year", "yrs", "old", "שנים", "שנה"}
-TIER_CUES = {"tier", "plan", "level", "membership", "מסלול", "במסלול", "רמת", "ביטוח"}
+TIER_CUES = {"tier", "plan", "level", "membership", "מסלול", "רמת", "ביטוח"}
 GENDER_WORDS = {"male", "female", "man", "woman", "זכר", "נקבה", "גבר", "אישה", "אשה"}
 NEGATIONS = {"not", "no", "isn't", "never", "לא", "אינני", "איני", "אינו"}
+FIRST_NAME_CUES = [("first", "name"), ("given", "name"), ("שם", "פרטי"), ("השם", "הפרטי")]
+LAST_NAME_CUES = [("last", "name"), ("surname",), ("family", "name"), ("שם", "משפחה"), ("שם", "המשפחה")]
+FULL_NAME_CUES = [("name", "is"), ("name's",), ("שמי",), ("קוראים", "לי"), ("השם", "שלי"), ("full", "name")]
+# words that may surround a bare answer without making it ambiguous
+FILLER = {
+    "i'm",
+    "im",
+    "i",
+    "am",
+    "my",
+    "it's",
+    "its",
+    "it",
+    "is",
+    "and",
+    "sure",
+    "ok",
+    "okay",
+    "yes",
+    "hi",
+    "hello",
+    "thanks",
+    "the",
+    "number",
+    "אני",
+    "זה",
+    "שלי",
+    "הוא",
+    "היא",
+    "ו",
+    "כן",
+    "בטח",
+    "שלום",
+    "היי",
+    "תודה",
+    "מספר",
+}
+HEB_PREFIXES = "והבלמשכ"
+HE = r"֐-׿"
+# Field names in the assistant's own question, in priority order (an earlier match consumes its span, so "HMO card
+# number" is the card, not the HMO).
+FIELD_PATTERNS: list[tuple[tuple[str, ...], re.Pattern[str]]] = [
+    (
+        ("cardNumber",),
+        re.compile(
+            rf"(?:hmo\s+|membership\s+)?card(?:\s+number)?|membership\s+number|(?:מספר\s+)?(?<![{HE}])[הו]?כרטיס(?:\s+(?:ה?קופה|קופת\s+(?:ה)?חולים|ה?חבר))?|מספר\s+חבר",
+            re.I,
+        ),
+    ),
+    (
+        ("idNumber",),
+        re.compile(
+            rf"\bid\b(?:\s+number)?|identity\s+number|teudat\s+zehut|תעודת\s+ה?זהות|(?<![{HE}])ת[.\"״]?ז(?![{HE}])|מספר\s+ה?זהות",
+            re.I,
+        ),
+    ),
+    (("firstName",), re.compile(r"first\s+name|given\s+name|שם\s+ה?פרטי|שמך\s+הפרטי", re.I)),
+    (("lastName",), re.compile(r"last\s+name|surname|family\s+name|שם\s+ה?משפחה", re.I)),
+    (
+        ("firstName", "lastName"),
+        re.compile(
+            rf"full\s+name|\bname\b|שם\s+(?:ה)?מלא|(?<![{HE}])שמך(?![{HE}])|השם\s+שלך|(?<![{HE}])ו?שם(?![{HE}])",
+            re.I,
+        ),
+    ),
+    (
+        ("tier",),
+        re.compile(
+            rf"\btier\b|insurance\s+plan|membership\s+level|\bplan\b|(?<![{HE}])[הוב]?מסלול|רמת\s+ה?ביטוח",
+            re.I,
+        ),
+    ),
+    (
+        ("hmo",),
+        re.compile(
+            rf"\bhmo\b|health\s+(?:fund|maintenance|insurer)|קופת\s+ה?חולים|(?<![{HE}])[הובל]?קופה(?![{HE}])",
+            re.I,
+        ),
+    ),
+    (
+        ("age",),
+        re.compile(
+            rf"\bage\b|how\s+old|(?<![{HE}])[הובל]?גיל(?![{HE}])|(?:בן|בת)(?:/(?:בן|בת))?\s+כמה", re.I
+        ),
+    ),
+    (
+        ("gender",),
+        re.compile(rf"\bgender\b|\bsex\b|(?<![{HE}])[הובל]?מין(?![{HE}])|(?<![{HE}])[הובל]?מגדר", re.I),
+    ),
+]
+
+
+def pending_fields(state: ChatState) -> list[str]:
+    """Fields the assistant's previous message asked for, in the order it asked (value-free, computed in code).
+
+    Used to resolve unlabeled answers ("000000018 012345678" after "your ID and card number?"). Question sentences
+    win over statements ("I saved your ID. What is your age?" -> age). During collection only fields that are not
+    yet valid count; during review a question may ask for a correction of a valid field."""
+    last = next(
+        (
+            h.content
+            for h in reversed(state.history)
+            if h.role == "assistant" and h.phase in ("collect", "review")
+        ),
+        "",
+    )
+    if not last:
+        return []
+    sentences = re.split(r"(?<=[!?\n])|(?<=\.)(?=\s|$)", last)
+    questions = [x for x in sentences if "?" in x]
+    text = " ".join(questions or sentences)
+    hits: list[tuple[int, str]] = []
+    for fields, pattern in FIELD_PATTERNS:
+        for m in pattern.finditer(text):
+            hits.extend((m.start() + i, f) for i, f in enumerate(fields))
+        text = pattern.sub(lambda m: " " * len(m.group(0)), text)
+    status = pv.field_status(state.profile)
+    out: list[str] = []
+    for _, f in sorted(hits):
+        if f in out:
+            continue
+        if state.phase == "collect" and status[f] == "valid":
+            continue
+        out.append(f)
+    return out
 
 
 def _plain(word: str) -> str:
-    return word.lower().strip(".'\"״׳")
+    return word.lower().strip(".'\"״׳-־")
 
 
-def unapplied_user_values(current: str, refmap: RefMap, state: ChatState) -> str | None:
+def _is_cue(word: str, cues: set[str]) -> bool:
+    """Cue match that tolerates up to two Hebrew prefix letters ("הזהות", "לגיל", "והכרטיס")."""
+    w = _plain(word)
+    for _ in range(3):
+        if w in cues or (w.endswith("ת.ז") and "ת.ז" in cues):
+            return True
+        if len(w) > 2 and w[0] in HEB_PREFIXES:
+            w = w[1:]
+        else:
+            return False
+    return False
+
+
+def unapplied_user_values(
+    current: str, refmap: RefMap, state: ChatState, pending: list[str] | None = None
+) -> str | None:
     """Deterministic validation after a collection turn.
 
-    Detects values the user explicitly gave in the latest (sanitized) message — HMO / tier / gender words, an age
-    reference with an age cue, ID / card references with their cue — that pass validation but were NOT stored. Skips
-    negated mentions ("not Maccabi") and fields with conflicting values. Returns a value-free note (normalized enum
-    names and opaque references only) listing every such field, or None."""
+    Detects values the user gave in the latest (sanitized) message that pass validation but were NOT stored:
+    - labelled values: HMO / tier / gender words, an age with an age cue, ID / card with their cue, names after a name
+      cue ("my name is", "שם משפחה");
+    - unlabelled answers to the assistant's previous question (``pending``), mapped in the order asked and by type
+      (9 digits -> ID/card, 1-3 digits -> age, word references -> names), only when the mapping is unambiguous.
+    Skips negated mentions ("not Maccabi") and fields with conflicting values. Returns a value-free note (normalized
+    enum names and opaque references only) listing every such field, or None."""
+    pending = pending or []
     text = current.split("\n(references:", 1)[0]  # the user's own text only, never the inline legend
+    text = TOKEN_RE.sub(lambda m: f" {m.group(0)} ", text)  # "ל-[[D1]]" -> "ל- [[D1]]"
     words = re.findall(r"\[\[[WDET]\d+_[a-z0-9]{4}\]\]|[^\s,;:!?()]+", text)
     found: dict[str, set[str]] = {}
+    labelled: set[str] = set()  # tokens claimed by a cue
+    unlabelled9: list[str] = []
+    unlabelled_small: list[str] = []
+    word_refs: list[str] = []
+    other_words = 0
+
+    def is_tok(i: int) -> bool:
+        return TOKEN_RE.fullmatch(words[i]) is not None
 
     def negated(i: int) -> bool:  # only the immediately preceding word ("not maccabi", "לא מכבי")
         return i > 0 and _plain(words[i - 1]) in NEGATIONS
 
     def near(i: int, cues: set[str], before: int, after: int) -> bool:
         idx = [*range(max(0, i - before), i), *range(i + 1, min(len(words), i + 1 + after))]
-        return any(_plain(words[j]) in cues for j in idx)
+        return any(_is_cue(words[j], cues) for j in idx)
 
-    for i, w in enumerate(words):
-        if TOKEN_RE.fullmatch(w):
-            if w not in refmap or refmap.get(w).kind.value != "D":
+    def cue_before(
+        i: int, cues: set[str], span: int
+    ) -> bool:  # nearest words before, never across a reference
+        for back in range(1, span + 1):
+            if i - back < 0 or is_tok(i - back):
+                return False
+            if _is_cue(words[i - back], cues):
+                return True
+        return False
+
+    def word_run(i: int) -> list[str]:
+        run = []
+        while i < len(words) and is_tok(i) and refmap.get(words[i]).kind.value == "W" and len(run) < 3:
+            run.append(words[i])
+            i += 1
+        return run
+
+    i = 0
+    while i < len(words):
+        w = words[i]
+        if is_tok(i):
+            if w not in refmap:
+                i += 1
                 continue
-            digits = "".join(c for c in refmap.get(w).original if c.isdigit())
-            if len(digits) == 9:
-                field_name = None
-                for back in range(1, 7):  # nearest cue before, never across another reference
-                    if i - back < 0 or TOKEN_RE.fullmatch(words[i - back]):
+            entry = refmap.get(w)
+            if entry.kind.value == "W":
+                # names after an explicit cue ("my last name is X", "שם המשפחה שלי הוא X", "קוראים לי X Y")
+                prev: list[str] = []
+                for back in range(1, 6):
+                    if i - back < 0 or is_tok(i - back):
                         break
-                    prev = _plain(words[i - back])
-                    if prev in CARD_CUES:
+                    prev.insert(0, _plain(words[i - back]))
+                core = list(prev)
+                while core and core[-1] in {"is", "הוא", "היא", "שלי", "my", "actually", "בעצם"}:
+                    core.pop()
+
+                def ends(seq: list[str], cues: list[tuple[str, ...]]) -> bool:
+                    return any(len(seq) >= len(c) and tuple(seq[-len(c) :]) == c for c in cues)
+
+                cue_field = None
+                if ends(core, LAST_NAME_CUES):
+                    cue_field = "lastName"
+                elif ends(core, FIRST_NAME_CUES):
+                    cue_field = "firstName"
+                elif ends(core, FULL_NAME_CUES) or ends(prev, FULL_NAME_CUES):
+                    cue_field = "full"
+                run = word_run(i)
+                if cue_field == "full" and len(run) >= 2:
+                    found.setdefault("firstName", set()).add(run[0])
+                    found.setdefault("lastName", set()).add(" ".join(run[1:]))
+                elif cue_field == "full":
+                    found.setdefault("firstName", set()).add(run[0])
+                elif cue_field:
+                    found.setdefault(cue_field, set()).add(" ".join(run))
+                else:
+                    word_refs.extend(run)
+                labelled.update(run if cue_field else [])
+                i += len(run)
+                continue
+            if entry.kind.value != "D":
+                i += 1
+                continue
+            digits = "".join(c for c in entry.original if c.isdigit())
+            field_name = None
+            if cue_before(i, CARD_CUES, 6):
+                field_name = "cardNumber"
+            elif cue_before(i, ID_CUES, 6):
+                field_name = "idNumber"
+            elif cue_before(i, AGE_CUES_BEFORE, 4) or near(i, AGE_CUES_AFTER, 0, 2):
+                field_name = "age"
+            # the nearest cue wins when several precede (e.g. "ID ... card [[D]]")
+            if field_name in ("cardNumber", "idNumber"):
+                for back in range(1, 7):
+                    if i - back < 0 or is_tok(i - back):
+                        break
+                    if _is_cue(words[i - back], CARD_CUES):
                         field_name = "cardNumber"
                         break
-                    if prev in ID_CUES or prev.endswith("ת.ז"):
+                    if _is_cue(words[i - back], ID_CUES):
                         field_name = "idNumber"
                         break
-                if field_name and pv.check_field(field_name, digits).reason is None:
-                    if getattr(state.profile, field_name) != digits:
-                        found.setdefault(field_name, set()).add(w)
-            elif 1 <= len(digits) <= 3 and (near(i, AGE_CUES_BEFORE, 2, 0) or near(i, AGE_CUES_AFTER, 0, 2)):
-                if pv.check_age(digits).reason is None and state.profile.age != int(digits):
-                    found.setdefault("age", set()).add(w)
-            continue
-        if negated(i):
+            if field_name:
+                labelled.add(w)
+                if field_name == "age" and not 1 <= len(digits) <= 3:
+                    field_name = None
+            if field_name and pv.check_field(field_name, digits).reason is None:
+                found.setdefault(field_name, set()).add(w)
+            elif not field_name and w not in labelled:
+                if len(digits) == 9:
+                    unlabelled9.append(w)
+                elif 1 <= len(digits) <= 3:
+                    unlabelled_small.append(w)
+            i += 1
             continue
         lw = _plain(w)
+        if negated(i):
+            i += 1
+            continue
         hmo = pv.check_field("hmo", lw)
+        tier = pv.check_field("tier", lw)
         if hmo.reason is None:
             found.setdefault("hmo", set()).add(str(hmo.value))
-            continue
-        tier = pv.check_field("tier", lw)
-        if tier.reason is None and (
-            near(i, TIER_CUES, 3, 3)
+        elif tier.reason is None and (
+            "tier" in pending
+            or near(i, TIER_CUES, 3, 3)
             or any(
                 pv.check_field("hmo", _plain(words[j])).reason is None
                 for j in range(max(0, i - 2), min(len(words), i + 3))
@@ -152,18 +376,57 @@ def unapplied_user_values(current: str, refmap: RefMap, state: ChatState) -> str
             )
         ):
             found.setdefault("tier", set()).add(str(tier.value))
-            continue
-        if lw in GENDER_WORDS:
+        elif lw in GENDER_WORDS:
             found.setdefault("gender", set()).add(str(pv.check_field("gender", lw).value))
+        elif lw not in FILLER and lw not in NEGATIONS and tier.reason is not None:
+            if not any(_is_cue(w, cues) for cues in (ID_CUES, CARD_CUES, AGE_CUES_BEFORE, AGE_CUES_AFTER)):
+                other_words += 1
+        i += 1
+
+    # Unlabelled answers, resolved by the order of the assistant's previous question (one-to-one only).
+    status = pv.field_status(state.profile)
+    p9 = [f for f in pending if f in ("idNumber", "cardNumber") and f not in found]
+    if unlabelled9 and len(unlabelled9) == len(p9):
+        for f, tok in zip(p9, unlabelled9, strict=True):
+            digits = "".join(c for c in refmap.get(tok).original if c.isdigit())
+            if pv.check_field(f, digits).reason is None:
+                found.setdefault(f, set()).add(tok)
+    elif len(unlabelled9) == 1 and not p9 and state.phase == "collect":
+        gaps = [f for f in ("idNumber", "cardNumber") if status[f] != "valid" and f not in found]
+        if len(gaps) == 1:  # only one 9-digit field still missing: the bare number can only be that one
+            digits = "".join(c for c in refmap.get(unlabelled9[0]).original if c.isdigit())
+            if pv.check_field(gaps[0], digits).reason is None:
+                found.setdefault(gaps[0], set()).add(unlabelled9[0])
+    if len(unlabelled_small) == 1 and "age" not in found and "age" in pending:
+        if (
+            pv.check_age("".join(c for c in refmap.get(unlabelled_small[0]).original if c.isdigit())).reason
+            is None
+        ):
+            found.setdefault("age", set()).add(unlabelled_small[0])
+    pn = [f for f in pending if f in ("firstName", "lastName") and f not in found]
+    if word_refs and not other_words and pn:
+        if len(pn) == 2 and len(word_refs) == 2:
+            found.setdefault(pn[0], set()).add(word_refs[0])
+            found.setdefault(pn[1], set()).add(word_refs[1])
+        elif len(pn) == 1 and len(word_refs) <= 2:
+            found.setdefault(pn[0], set()).add(" ".join(word_refs))
 
     lines = []
-    for field_name in ("idNumber", "cardNumber", "age", "hmo", "tier", "gender"):
+    for field_name in pv.FIELDS:
         values = found.get(field_name)
         if not values or len(values) != 1:
             continue  # absent or conflicting -> leave it to the model
         value = next(iter(values))
         if field_name in ("hmo", "tier", "gender") and getattr(state.profile, field_name) == value:
             continue
+        if field_name == "age" and state.profile.age is not None:
+            digits = "".join(c for c in refmap.get(value).original if c.isdigit())
+            if state.profile.age == int(digits):
+                continue
+        if field_name in ("idNumber", "cardNumber", "firstName", "lastName"):
+            restored = refmap.restore(value)
+            if pv.check_field(field_name, restored).value == getattr(state.profile, field_name):
+                continue
         lines.append(f"- {field_name}: {value}")
     if not lines:
         return None
@@ -171,7 +434,8 @@ def unapplied_user_values(current: str, refmap: RefMap, state: ChatState) -> str
         "VALIDATION (code): the user's latest message contains these values that are NOT stored in the profile:\n"
         + "\n".join(lines)
         + "\nIf the user is providing or correcting them, call update_user_profile now with ALL of them "
-        "(use the exact references / normalized values shown)."
+        "(use the exact references / normalized values shown). Unlabelled values were matched to the fields you "
+        "asked for, in the order you asked."
     )
 
 
@@ -341,6 +605,7 @@ class ChatOrchestrator:
         current = _with_inline_legend(current, refmap)
 
         current_tokens = {m.group(0) for m in TOKEN_RE.finditer(current)}
+        pending = pending_fields(state)
         ctx = TurnContext(
             state=state,
             refmap=refmap,
@@ -354,6 +619,7 @@ class ChatOrchestrator:
             "locale": locale,
             "field_status": pv.field_status(state.profile),
             "review_shown": state.phase == "review",
+            "awaiting_answer_for": pending,
             "ref_legend": refmap.legend(sorted(user_tokens)),
         }
         messages = [
@@ -365,9 +631,12 @@ class ChatOrchestrator:
         protocol_errors = 0
         escalated = False
         guard_used = False
-        for round_no in range(MAX_COLLECT_ROUNDS + 1):  # +1 reserved for the deterministic validation guard
-            if round_no == MAX_COLLECT_ROUNDS and not guard_used:
+        started_in_review = state.phase == "review"
+        masked_known = set(known)
+        for round_no in range(MAX_COLLECT_ROUNDS + 2):  # +2 reserved for the deterministic validation guard
+            if round_no >= MAX_COLLECT_ROUNDS and not guard_used:
                 break
+            masked_known = self._remask(messages, refmap, state, masked_known, ctx)
             route = RouteHint()
             if protocol_errors and not escalated:
                 route, escalated = RouteHint(escalate=True, escalation_reason="tool_protocol_error"), True
@@ -382,8 +651,8 @@ class ChatOrchestrator:
             )
             resp = await self._call(req, refmap, state)
             if not resp.tool_calls:
-                pending = None if guard_used else unapplied_user_values(current, refmap, state)
-                if pending:
+                note = None if guard_used else unapplied_user_values(current, refmap, state, pending)
+                if note:
                     # Deterministic validation: a labelled, valid 9-digit identifier in the latest message was not
                     # stored. Give the model ONE more round with the exact finding (it still makes the update).
                     guard_used = True
@@ -391,9 +660,12 @@ class ChatOrchestrator:
                         "tool", tool_name="validation_guard", tool_result="triggered", mode=self.mode
                     )
                     messages.append(Message(role="assistant", content=resp.content or ""))
-                    messages.append(Message(role="system", content=pending))
+                    messages.append(Message(role="system", content=note))
                     continue
-                return self._restore_reply(resp.content or TEXT[locale]["rephrase"], refmap)
+                self._ensure_review(state, ctx, started_in_review)
+                return self._clean_reply(
+                    self._restore_reply(resp.content or TEXT[locale]["rephrase"], refmap)
+                )
             messages.append(Message(role="assistant", content=resp.content, tool_calls=resp.tool_calls))
             allowed = {t.name for t in COLLECT_TOOLS}
             for tc in resp.tool_calls[:4]:
@@ -426,7 +698,63 @@ class ChatOrchestrator:
                         content=json.dumps({"ok": False, "error": "too_many_calls"}),
                     )
                 )
+        self._ensure_review(state, ctx, started_in_review)
         return TEXT[locale]["rephrase"]
+
+    def _remask(
+        self, messages: list[Message], refmap: RefMap, state: ChatState, masked: set[str], ctx: TurnContext
+    ) -> set[str]:
+        """Mask profile values stored earlier in THIS request in the messages built before they were known.
+
+        Example: a name that is also an ordinary word ("גיל", "Rose") was accepted literally from the latest message;
+        without re-masking the next round would carry it in clear and the egress guard would block the turn."""
+        known = set(self._known_values(state))
+        new = sorted(known - masked)
+        if not new:
+            return masked
+        for i, m in enumerate(messages):
+            if m.role == "system" and not (m.content or "").startswith("CONTEXT_JSON:"):
+                continue  # static prompt / code notes
+            if m.content:
+                prov = "user:cur" if (m.role == "user" and i == len(messages) - 1) else f"{m.role}:remask"
+                masked_text = mask_known_values(m.content, refmap, new, prov)
+                if masked_text != m.content:
+                    toks = {t.group(0) for t in TOKEN_RE.finditer(masked_text)}
+                    if m.role == "user":
+                        ctx.user_tokens.update(toks)
+                    m.content = masked_text
+            for tc in m.tool_calls or []:
+                tc.arguments = mask_known_values(tc.arguments, refmap, new, "assistant:remask")
+        return known | masked
+
+    def _ensure_review(self, state: ChatState, ctx: TurnContext, started_in_review: bool) -> None:
+        """Safety net: after a change that leaves the profile complete, the refreshed read-only summary is shown, so a
+        correction made during review is always visible for explicit confirmation (the model may forget to call
+        request_confirmation again)."""
+        if not (ctx.profile_changed and state.phase == "collect" and pv.is_complete(state.profile)):
+            return
+        from shared.contracts.chat import ReviewSnapshot
+
+        state.phase, state.review = "review", ReviewSnapshot(revision=state.profileRevision)
+        ctx.events.append(PresentationEvent(type="show_review", revision=state.profileRevision))
+        self.metrics.record(
+            "tool",
+            tool_name="review_refresh",
+            tool_result="after_correction" if started_in_review else "after_completion",
+            mode=self.mode,
+        )
+
+    @staticmethod
+    def _clean_reply(text: str) -> str:
+        """Drop internal validation jargon that must never reach the user (e.g. "(0 digits)", reason codes)."""
+        text = re.sub(r"\s*\(\s*0\s*(?:digits?|ספרות)\s*\)", "", text)
+        text = re.sub(
+            r"\b(?:reference_digits|expected_digits|stale_invalid_reference|reference_required|"
+            r"wrong_reference_kind|not_9_digits|checksum_failed|out_of_range)\b",
+            "",
+            text,
+        )
+        return re.sub(r"[ \t]{2,}", " ", text).strip()
 
     # ------------------------------------------------------------------ Q&A
     async def _qa_turn(self, state: ChatState, message: str, locale: str) -> tuple[str, list[SourceRef]]:

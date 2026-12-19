@@ -6,6 +6,24 @@
 > documents and the supplied assignment examples only. Small samples: read them as evidence of behavior, not as
 > statistically robust accuracy.
 
+## Conversation context (round 7 — corrections, reverts, bare answers)
+
+Manual testing (owner) found: review corrections not reliably saved, corrected fields reverting to superseded values,
+bare answers in question order not recognized, and internal hints shown to the user ("age (0 digits)"). Root causes
+and fixes: see AI_DESIGN.md → "Conversation context & partial updates".
+
+| Scenario set (`evals/fixtures/chat_context_cases.py`) | Cases | Mock | Live |
+|---|---|---|---|
+| Single-field correction during review — all 8 fields × HE/EN (history contains an invalid ID and a superseded age) | 16 | **16/16** | not run (needs approval) |
+| Bare answers in question order (ID+card both orders, HE+EN; age+HMO+tier; names HE/EN; age) | 7 | **7/7** | not run |
+| Correction survives a later change (HE/EN) | 2 | **2/2** | not run |
+| Fields reverted / unexpectedly changed · replies with internal jargon | — | **0 · 0** | — |
+
+Mock = deterministic mock provider (protocol evidence, not model quality); 74 mock calls. Scripted "live failure
+mode" tests additionally cover a model that re-sends stale references, ignores bare answers until the code note,
+passes a word reference as the age, stores a common-word name literally, or forgets `request_confirmation`.
+Live command (billed): `python -m evals.runners.chat_eval --suite context --live --confirm-live` (≈ 75–90 calls).
+
 ## Final chat results (round 6 — final implementation; owner-approved 40 calls, all used)
 
 Full live chat suite after the multi-field validation guard (dry-run first on the live code path; every case

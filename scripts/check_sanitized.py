@@ -27,6 +27,13 @@ CHAT_IDENTITIES = [
     "000000001",
     "עידו",
     "פרלמוטר",
+    # round-7 context scenarios (corrections)
+    "Yarden",
+    "Shalev",
+    "ענבל",
+    "ברזילי",
+    "000000026",
+    "111222333",
 ]
 # Generic list of common first names used by the masking denylist; overlaps with names on the supplied forms are
 # coincidental (common names), not copied document content.

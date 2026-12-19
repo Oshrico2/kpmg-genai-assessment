@@ -25,7 +25,7 @@ Mock evidence is never counted as live model quality.
 | P2-04 | Gradio/Streamlit frontend | Streamlit app, 5 views | E2E; live UI smoke test (`docs/screenshots/live_*.png`) | pass |
 | P2-05 | Collection and Q&A phases | `orchestrator.py` phases collect→review→qa | `test_english_collection_review_confirm_and_qa`, E2E | pass |
 | P2-06 | Azure OpenAI Python client | Gateway adapter | live preflight | pass |
-| P2-07 | Separate prompts for collection and Q&A | `collect_user_v1.md`, `qa_v1.md` | prompt versions in requests/reports | pass |
+| P2-07 | Separate prompts for collection and Q&A | `collect_user_v2.md`, `qa_v1.md` | prompt versions in requests/reports | pass |
 | P2-08 | Use the phase2_data HTML files as KB | `knowledge/parser.py` (324 benefit records) | `test_real_kb_facts` (realdata), `test_synthetic_kb_structure` | pass |
 | P2-09 | Hebrew and English | bilingual UI/prompts/errors; RTL/LTR | HE/EN tests and E2E | pass |
 | P2-10 | Error handling & validation | typed error taxonomy, strict schemas, limits | `test_strict_request_validation`, gateway error tests | pass |
@@ -37,8 +37,8 @@ Mock evidence is never counted as live model quality.
 | P2-16 | HMO Maccabi/Meuhedet/Clalit | enum + HE/EN synonyms; others rejected | `test_field_checks` | pass |
 | P2-17 | HMO card 9 digits | string, leading zeros | tests; E2E review shows `012345678` | pass |
 | P2-18 | Tier Gold/Silver/Bronze | enum + synonyms | tests | pass |
-| P2-19 | Review, correction, confirmation | `request_confirmation`, revision invalidation, button/affirmation gate, HMAC token | `test_correction_after_review_*`, `test_llm_confirmation_requires_explicit_user_approval`, E2E | pass |
-| P2-20 | LLM-managed collection, no hardcoded Q&A/form | native tools; read-only review card only; code-side validation guards (model still performs every update) | final live suite: 27/27 fields, 4/4 reviews, 3 guard recoveries; `test_chat_multifield.py` | pass (live, small sample) |
+| P2-19 | Review, correction, confirmation | `request_confirmation`, revision invalidation, button/affirmation gate, HMAC token; partial updates preserve validated fields; refreshed review after a correction | `test_correction_after_review_*`, `test_llm_confirmation_requires_explicit_user_approval`, `test_chat_context.py` (8 fields × HE/EN), E2E | pass (mock); live re-run pending approval |
+| P2-20 | LLM-managed collection, no hardcoded Q&A/form | native tools; read-only review card only; code-side validation guards incl. bare answers mapped by the assistant's pending question (model still performs every update) | final live suite: 27/27 fields, 4/4 reviews, 3 guard recoveries; `test_chat_multifield.py`, `test_chat_context.py` | pass (live, small sample; round-7 fixes mock-verified) |
 | P2-21 | Answers by user's HMO & tier from KB | deterministic filter + cosine + citations + number check | live: hit@4 1.0, 0 wrong-HMO/tier results, grounded HE/EN answers with 80% | pass (live, small sample) |
 | P2-22 | All info + history passed each request | `ChatRequest.state` envelope | API contract + restart tests | pass |
 | S-01 | Source code via GitHub | private repo `Oshrico2/kpmg-genai-assessment` | `gh repo view` → PRIVATE; CI runs | pass |

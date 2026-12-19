@@ -51,8 +51,15 @@ ZIP `Home-Assignment-GenAI-KPMG-caf77ef…zip` (project root, git-ignored); read
   aware; regression + mutation tests). Full live chat suite: 27/27 fields, 4/4 reviews, 3 guard recoveries,
   hit@4 1.0, 0 wrong-scope, grounded QA; off-topic QA not executed (budget). Dashboards updated on final live data.
 
+- 2026-12-19 round 7 (no live calls): manual-testing findings fixed — field preservation (stale references `kept`),
+  pending-question mapping of bare answers, digit-group / prefix-hyphen / name-cue masking fixes, internal-hint
+  cleanup ("0 digits"), mid-turn re-masking (mock PRIVACY_BLOCKED), refreshed review after corrections, prompt
+  `collect_user_v2`, mock provider aligned. Context scenarios 25/25 (mock); mutation check 9/9. Live run pending
+  approval (`chat_eval --suite context`, ≈ 75–90 calls).
+
 ## CI
 Latest run before live work: lint-test ✅, e2e ✅, docker ✅ (GitHub Actions).
 
 ## Next (needs a new approval)
-Repeat the live chat suite for reliability statistics (≈ 40 calls per run).
+Live run of the round-7 context scenarios (≈ 75–90 calls); repeat the live chat suite for reliability statistics
+(≈ 40 calls per run).

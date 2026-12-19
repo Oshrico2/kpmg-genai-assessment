@@ -16,7 +16,7 @@
 | Prompt | File | Purpose |
 |---|---|---|
 | `extract_v2` | `services/extraction/app/prompts/extract_v2.md` | map masked layout references to the exact form, using `near_labels` (v1 kept for comparison) |
-| `collect_user_v1` | `services/chat/app/prompts/collect_user_v1.md` | LLM-managed profile collection with tools |
+| `collect_user_v2` | `services/chat/app/prompts/collect_user_v2.md` | LLM-managed profile collection with tools |
 | `qa_v1` | `services/chat/app/prompts/qa_v1.md` | grounded Q&A from filtered sources, JSON answer + `source_ids` |
 
 All prompts: treat inputs as untrusted data, never invent values, empty/"not available" over guessing, reply in the
@@ -79,6 +79,36 @@ putting the age reference into `idNumber`).
 Regression tests reproduce the failure modes with a scripted model (`tests/integration/test_chat_id_correction.py`,
 `tests/integration/test_chat_multifield.py`: stale reuse, omission, multi-field omission, stubborn model, correction
 during review, detection rules); disabling either layer makes them fail.
+
+**Conversation context & partial updates** (round 7, after manual testing found unsaved review corrections, reverts
+to superseded values, unrecognized bare answers and leaked hints such as "age (0 digits)"):
+1. *Preserve validated fields:* a field that already holds a valid value changes only if the proposed value comes from
+   the user's **latest** message (its reference was minted from that message, the enum word is mentioned in it, or a
+   literal name occurs in it). Superseded references from older messages (an earlier age, a rejected ID) are ignored
+   and returned as `kept`, not as `invalid`, so the model never re-announces an old error. Swapping two stored values
+   between paired fields (first/last name, ID/card) in one call is allowed. Missing fields may still be filled from
+   older messages (missing-field recovery).
+2. *Pending questions:* code reads the assistant's previous message (locally) and lists the fields it asked for, in
+   order — question sentences win over statements; during collection only non-valid fields count, during review a
+   question may ask for a correction of a valid field. The list is sent as `CONTEXT_JSON.awaiting_answer_for` (field
+   names only) and used by the validation guard to map bare answers one-to-one by order and type (9 digits →
+   ID/card, 1–3 digits → age, word references → names, enum words). More values than asked fields, or a value that
+   fits none, stay with the model (it asks).
+3. *Privacy-layer fixes that made bare answers mappable:* space-separated values (`000000018 012345678`,
+   `41 000000018`) become separate references (short groups such as `050-123 4567` / `000 000 018` stay one value);
+   Hebrew prefix-hyphens (`ל-41`) are no longer masked as a separate word reference (the source of "0 digits");
+   filler after a name cue (`is`, `actually`, `שלי`, `הוא`, `בעצם`) neither becomes part of the name nor ends the cue.
+4. *Internal feedback stays internal:* a wrong-kind reference gets a word hint without a digit count; tool results
+   carry a note that reason codes/references/digit counts are internal; the restored reply is cleaned of such jargon.
+5. *Mid-turn re-masking:* a value stored during a turn (e.g. a common-word name accepted literally) is masked in all
+   messages before the next round, so the egress guard does not block the turn.
+6. *Review refresh:* when a change leaves the profile complete outside review, the refreshed read-only summary (new
+   revision) is shown — a correction is always visible for explicit confirmation even if the model forgets
+   `request_confirmation`. Confirmation itself is unchanged (explicit approval of the current revision only).
+Prompt `collect_user_v2` states the partial-update, pending-question and internal-feedback rules.
+Tests: `tests/integration/test_chat_context.py` (shared scenario set `evals/fixtures/chat_context_cases.py`: 8 fields ×
+HE/EN review corrections, 7 bare-answer cases, 2 revert cases; plus scripted "live failure mode" models); a mutation
+check disabling each of the 9 fixes makes at least one test fail.
 
 The LLM decides what to ask and when (any order, several fields per message, corrections); the server never runs a
 question script. A **Confirm** button sends a typed `confirm` event with the shown revision (stale revisions refused).

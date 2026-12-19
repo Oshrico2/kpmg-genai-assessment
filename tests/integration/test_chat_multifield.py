@@ -131,8 +131,11 @@ async def test_correction_during_review_is_applied_and_invalidates_review(chat, 
     _, body = await turn(chat, state, "sorry, I'm 35 years old")
     st = body["state"]
     assert st["profile"]["age"] == 35 and st["profileRevision"] > 4
-    assert st["phase"] == "collect" and st["review"] is None  # old review invalidated; fresh review required
-    assert any(e["type"] == "profile_invalidated" for e in body["events"])
+    # old review invalidated; the refreshed summary (new revision) is shown again for explicit confirmation
+    assert st["phase"] == "review" and st["review"]["revision"] == st["profileRevision"]
+    assert st["confirmation"] is None
+    types = [e["type"] for e in body["events"]]
+    assert "profile_invalidated" in types and types[-1] == "show_review"
 
 
 def _ctx(text_values: dict[str, str]) -> tuple[RefMap, dict[str, str]]:

@@ -9,6 +9,11 @@
   dropped values 3×. Each case ran once (small sample). Names are not covered by the guard (masked words have no
   reliable label); a dropped name is recovered by the assistant asking again. A model that ignores the guard note fails
   safe (incomplete profile, no review), at the cost of an extra user turn.
+- **Conversation context (round 7):** the correction / revert / bare-answer fixes pass 25/25 scenarios in mock and the
+  scripted live-failure-mode tests, but have **not been run live yet** (needs a new approval). The pending-question
+  detector is keyword based (HE/EN field names in the assistant's last question); unusual phrasings fall back to the
+  model. A user who wants an older value back must restate it (old references cannot overwrite a valid field).
+  Prompt v2 is longer (mock input tokens +28% per collection call).
 - The off-topic Q&A check was not executed in the final run (budget cap); it was verified live in rounds 3 and 4.
 - **Retrieval:** ADA-002 in-scope and off-topic similarity scores overlap; the threshold (0.765) keeps all relevant
   answers and off-topic questions are declined by the QA step (verified live on one question per run). Hit@1 0.70.

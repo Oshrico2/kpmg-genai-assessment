@@ -3,6 +3,8 @@
     python -m evals.runners.chat_eval                    # offline mock (synthetic KB unless --real-kb)
     python -m evals.runners.chat_eval --real-kb          # uses the local supplied HTML index (knowledge/index)
     python -m evals.runners.chat_eval --live --confirm-live --real-kb   # BILLED, needs approval + live index
+    python -m evals.runners.chat_eval --suite context    # conversation-context scenarios only (mock dry run)
+    python -m evals.runners.chat_eval --suite context --live --confirm-live   # BILLED (~3 calls per turn)
 
 Persisted reports contain metrics, case ids and outcome codes only — never message text or profile values.
 """
@@ -21,6 +23,8 @@ from typing import ClassVar
 
 import httpx
 
+from evals.fixtures.chat_context_cases import CASES as CONTEXT_CASES
+from evals.fixtures.chat_context_cases import score as context_score
 from knowledge.build_index import build
 from services.chat.app.config import ChatSettings
 from services.chat.app.main import create_app as chat_app
@@ -376,6 +380,39 @@ def privacy_suite() -> dict:
     }
 
 
+async def context_suite(chat, ckpt: Checkpoint) -> dict:
+    """Corrections during review (8 fields x he/en), unlabeled answers, no reverts, no internal jargon."""
+    rows = []
+    for case in CONTEXT_CASES:
+        state, replies, error = json.loads(json.dumps(case["state"])), [], None
+        for msg in case["turns"]:
+            code, body = await _post(chat, {"state": state, "message": msg, "locale": case["locale"]})
+            if code != 200:
+                error = body["error"]["code"]
+                break
+            state = body["state"]
+            replies.append(body["reply"])
+        row = context_score(case, state, replies, error)
+        ckpt.write("context", row)
+        rows.append(row)
+        if error == "BUDGET_EXCEEDED":
+            break
+    by_kind: dict[str, dict] = {}
+    for r in rows:
+        k = by_kind.setdefault(r["kind"], {"cases": 0, "passed": 0})
+        k["cases"] += 1
+        k["passed"] += int(r["passed"])
+    return {
+        "cases": rows,
+        "executed": len(rows),
+        "defined": len(CONTEXT_CASES),
+        "passed": sum(r["passed"] for r in rows),
+        "by_kind": by_kind,
+        "fields_reverted_or_unexpectedly_changed": sum(len(r["unexpectedly_changed_fields"]) for r in rows),
+        "replies_with_internal_jargon": sum(r["replies_with_internal_jargon"] for r in rows),
+    }
+
+
 async def run(args) -> dict:
     if args.live:
         gw = CountingGateway(
@@ -418,6 +455,14 @@ async def run(args) -> dict:
         else "LIVE run",
         "checkpoint": str(ckpt.path.relative_to(ROOT)),
     }
+    if args.suite == "context":
+        CountingGateway.suite = "context"
+        report["context"] = await context_suite(chat, ckpt)
+        report["usage_by_suite"] = CountingGateway.usage
+        report["duration_s"] = round(time.perf_counter() - t0, 2)
+        await chat.aclose()
+        await gw.aclose()
+        return report
     if args.case:
         # focused re-test: one collection case repeated N times (no other suites, no extra probes)
         CountingGateway.suite = "collection"
@@ -478,6 +523,7 @@ def main() -> None:
     ap.add_argument("--index-dir", default="", help="explicit index directory (e.g. knowledge/index_live)")
     ap.add_argument("--case", default="", help="only this collection case (focused re-test)")
     ap.add_argument("--repeat", type=int, default=1, help="repetitions of --case")
+    ap.add_argument("--suite", choices=["all", "context"], default="all")
     ap.add_argument("--live", action="store_true")
     ap.add_argument("--confirm-live", action="store_true")
     a = ap.parse_args()
@@ -491,7 +537,17 @@ def main() -> None:
     name = f"chat_{report['mode']}_{'realkb' if a.real_kb else 'synkb'}" + (
         f"_{a.case}_x{a.repeat}" if a.case else ""
     )
+    if a.suite == "context":
+        name = f"chat_context_{report['mode']}"
     (out / f"{name}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    if a.suite == "context":
+        c = report["context"]
+        print(
+            f"{name}: passed {c['passed']}/{c['executed']} (defined {c['defined']}) by_kind={c['by_kind']} "
+            f"reverted={c['fields_reverted_or_unexpectedly_changed']} jargon={c['replies_with_internal_jargon']} "
+            f"usage={report['usage_by_suite']}"
+        )
+        return
     c, p = report["collection"], report["privacy"]
     report.setdefault("retrieval", {})
     print(

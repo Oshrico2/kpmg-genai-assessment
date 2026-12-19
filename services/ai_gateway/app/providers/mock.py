@@ -168,8 +168,12 @@ class MockProvider:
         return ChatResult(content=self._ask(missing, [], locale), finish_reason="stop")
 
     def _parse_fields(self, text: str, ctx: dict[str, Any]) -> dict[str, str]:
+        """Imitates a careful model: labelled values by their cue, unlabelled ones by the order of the question it
+        asked (CONTEXT_JSON.awaiting_answer_for), then by which field is still missing."""
+        text = text.split("\n(references:", 1)[0]  # the value-free legend line is not user content
         legend = {h["ref"]: h for h in ctx.get("ref_legend", [])}
         status = ctx.get("field_status", {})
+        pending = [f for f in ctx.get("awaiting_answer_for", []) if isinstance(f, str)]
         fields: dict[str, str] = {}
         lowered = text.lower()
         for raw in text.split():
@@ -181,36 +185,46 @@ class MockProvider:
             elif w in GENDER_WORDS:
                 fields["gender"] = GENDER_WORDS[w]
 
-        tokens = [m.group(0) for m in REF_RE.finditer(text)]
         word_refs: list[str] = []
-        for tok in tokens:
+        bare_numbers: list[str] = []
+        for m in REF_RE.finditer(text):
+            tok = m.group(0)
             hint = legend.get(tok, {})
+            before = lowered[: m.start()][-25:]
             if hint.get("kind") == "digits":
                 n = int(hint.get("digits", 0))
-                before = lowered[: lowered.find(tok.lower())][-25:]
-                if n <= 3:
+                if any(k in before for k in ("card", "כרטיס")):
+                    fields["cardNumber"] = tok
+                elif re.search(r"\bid\b|ת\.ז|תז|זהות|ת\"ז|identity", before):
+                    fields["idNumber"] = tok
+                elif n <= 3:
                     fields["age"] = tok
-                elif any(k in before for k in ("card", "כרטיס")):
-                    fields["cardNumber"] = tok
-                elif any(k in before for k in ("id", "ת.ז", "תז", "זהות", 'ת"ז')):
-                    fields["idNumber"] = tok
-                elif "idNumber" not in fields and status.get("idNumber") != "valid":
-                    fields["idNumber"] = tok
                 else:
-                    fields["cardNumber"] = tok
+                    bare_numbers.append(tok)
             elif hint.get("kind") == "word":
                 word_refs.append(tok)
+        targets = [f for f in pending if f in ("idNumber", "cardNumber") and f not in fields]
+        targets += [
+            f
+            for f in ("idNumber", "cardNumber")
+            if status.get(f) != "valid" and f not in fields and f not in targets
+        ]
+        for f, tok in zip(targets, bare_numbers, strict=False):
+            fields[f] = tok
         if word_refs:
             before_first = lowered[: lowered.find(word_refs[0].lower())][-20:]
+            name_pending = [f for f in pending if f in ("firstName", "lastName")]
             if any(k in before_first for k in ("last name", "surname", "משפחה")):
                 fields["lastName"] = " ".join(word_refs)
+            elif any(k in before_first for k in ("first name", "פרטי")):
+                fields["firstName"] = word_refs[0]
             elif len(word_refs) >= 2:
                 fields["firstName"] = word_refs[0]
                 fields["lastName"] = " ".join(word_refs[1:])
-            elif status.get("firstName") != "valid":
-                fields["firstName"] = word_refs[0]
-            else:
+            elif name_pending == ["lastName"] or status.get("firstName") == "valid":
                 fields["lastName"] = word_refs[0]
+            else:
+                fields["firstName"] = word_refs[0]
         return fields
 
     def _after_tools(self, messages: list[Message], ctx: dict[str, Any], locale: str) -> ChatResult:

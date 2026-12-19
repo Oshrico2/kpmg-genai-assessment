@@ -17,8 +17,9 @@ UPDATE_TOOL = ToolDef(
     name="update_user_profile",
     description=(
         "Set or correct profile fields the user provided. Use the exact privacy reference tokens for names, "
-        "ID, age and card number; normalized English values for hmo/tier/gender. Only include fields the user "
-        "actually provided in the conversation."
+        "ID, age and card number; normalized English values for hmo/tier/gender. Partial update: include ONLY the "
+        "fields the user's latest message provides or corrects (or a still-missing field given earlier). Fields that "
+        "are already valid keep their value unless the latest message corrects them."
     ),
     parameters={
         "type": "object",
@@ -89,6 +90,7 @@ class TurnContext:
     confirmed_now: bool = False
     reference_errors: int = 0  # objective "wrong reference" mistakes by the model (escalation signal)
     current_tokens: set[str] = field(default_factory=set)  # refs minted from the LATEST user message only
+    profile_changed: bool = False  # any field updated during this request
 
 
 def parse_args(raw: str, allowed: set[str]) -> dict[str, Any]:
@@ -192,6 +194,8 @@ def _reference_hint(field_name: str, value: str, ctx: TurnContext) -> dict[str, 
         entry = ctx.refmap.get(tok)
     except UnknownRefError:
         return {"hint": "unknown reference; use one from the legend"}
+    if entry.kind is not RefKind.DIGITS:
+        return {"hint": "this reference is a word, not a number - use the number reference the user gave"}
     digits = sum(c.isdigit() for c in entry.original)
     expected = EXPECTED_DIGITS[field_name]
     ok = digits == 9 if expected == "9" else 1 <= digits <= 3
@@ -202,6 +206,54 @@ def _reference_hint(field_name: str, value: str, ctx: TurnContext) -> dict[str, 
         "expected_digits": expected,
         "hint": "this reference has the wrong number of digits - check the legend and retry with the right one",
     }
+
+
+SWAP_PAIRS = {
+    "firstName": "lastName",
+    "lastName": "firstName",
+    "idNumber": "cardNumber",
+    "cardNumber": "idNumber",
+}
+
+
+def _enum_mentioned(field_name: str, value: object, raw_message: str) -> bool:
+    """True if the user's latest raw message names this enum value (any synonym, Hebrew prefixes allowed)."""
+    table = {"hmo": pv.HMO_SYNONYMS, "tier": pv.TIER_SYNONYMS, "gender": pv.GENDER_SYNONYMS}[field_name]
+    text = pv._clean(raw_message).lower()
+    for synonym, norm in table.items():
+        if norm != value or len(synonym) < 2:
+            continue
+        if re.search(r"(?<![\w])(?:[והבלמשכ]{1,2})?" + re.escape(synonym) + r"(?![\w])", text):
+            return True
+    return False
+
+
+def from_latest_message(field_name: str, value: str, resolved: object, ctx: TurnContext) -> bool:
+    """Did this proposed value come from the user's LATEST message (as opposed to an older history message)?"""
+    if field_name in ("hmo", "tier", "gender"):
+        return _enum_mentioned(field_name, resolved, ctx.raw_user_message)
+    toks = [f"[[{k}{n}_{x}]]" for k, n, x in TOKEN_RE.findall(value)] if isinstance(value, str) else []
+    if toks:
+        return all(t in ctx.current_tokens for t in toks)
+    literal = value.strip() if isinstance(value, str) else ""
+    return bool(literal) and bool(
+        re.search(r"(?<![\w])" + re.escape(literal) + r"(?![\w])", ctx.raw_user_message, re.IGNORECASE)
+    )
+
+
+def _kept(field_name: str, value: str, resolved: object, fields: dict, ctx: TurnContext) -> bool:
+    """Preserve a validated field unless the user's latest message explicitly provides the new value.
+
+    The model sees older messages too and sometimes re-sends a superseded reference (the age before a correction, the
+    ID that was rejected earlier). Such a value never overwrites a currently valid field. Exception: swapping two
+    stored values between paired fields (first/last name, ID/card) in the same call."""
+    current = getattr(ctx.state.profile, field_name)
+    if current in (None, "") or pv.check_field(field_name, current).reason is not None:
+        return False  # missing/invalid: values from earlier messages may fill it (missing-field recovery)
+    if resolved == current or from_latest_message(field_name, value, resolved, ctx):
+        return False
+    pair = SWAP_PAIRS.get(field_name)
+    return not (pair and pair in fields and resolved == getattr(ctx.state.profile, pair))
 
 
 def _status_payload(p: Profile) -> dict[str, Any]:
@@ -232,13 +284,18 @@ def execute_collect_tool(name: str, raw_args: str, ctx: TurnContext, sign_fn) ->
         unknown = set(fields) - set(pv.FIELDS)
         if unknown:
             raise ToolProtocolError("unknown_field")
-        updated, invalid = [], []
+        updated, invalid, kept = [], [], []
         new_profile = state.profile.model_copy()
         for f, v in fields.items():
             key = f"{f}={v}"
             if key in ctx.applied_keys:  # duplicate call within this request: idempotent
                 continue
             value, reason = _resolve(f, v, ctx)
+            if _kept(f, v, value, fields, ctx):
+                kept.append(
+                    f
+                )  # validated value stays; not reported as invalid (it is not the user's new input)
+                continue
             stale = _stale_invalid_reference(f, v, reason, ctx)
             if stale:
                 ctx.reference_errors += 1
@@ -259,8 +316,22 @@ def execute_collect_tool(name: str, raw_args: str, ctx: TurnContext, sign_fn) ->
         if updated:
             state.profile = new_profile
             state.profileRevision += 1
+            ctx.profile_changed = True
             invalidate_review(state, ctx)
-        return {"ok": True, "updated": updated, "invalid": invalid, **_status_payload(state.profile)}
+        result: dict[str, Any] = {"ok": True, "updated": updated, "invalid": invalid}
+        if kept:
+            result["kept"] = kept
+            result["kept_note"] = (
+                "not changed: these fields already hold a validated value and the proposed value is not from the "
+                "user's latest message. Do not mention this to the user."
+            )
+        result.update(_status_payload(state.profile))
+        if invalid:
+            result["note"] = (
+                "internal feedback: never show reference tokens, digit counts or reason codes to the user; "
+                "explain in plain words (ID: 9 digits with a valid check digit; card: 9 digits; age: 0-120)."
+            )
+        return result
 
     if name == "validate_user_profile":
         parse_args(raw_args, set())

@@ -1,0 +1,344 @@
+{
+ "suite": "chat",
+ "run_at": "2026-12-19T17:35:08Z",
+ "mode": "mock",
+ "kb": "synthetic fixture",
+ "note": "MOCK run: deterministic mock LLM and lexical mock embeddings. Shows the method and protocol correctness (state machine, scope filters, privacy), NOT model quality.",
+ "checkpoint": "evals/private/checkpoints/chat_mock_20261219T193508.jsonl",
+ "context": {
+  "cases": [
+   {
+    "case": "en_review_correct_firstName",
+    "kind": "review_correction",
+    "locale": "en",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_review_correct_lastName",
+    "kind": "review_correction",
+    "locale": "en",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_review_correct_idNumber",
+    "kind": "review_correction",
+    "locale": "en",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_review_correct_gender",
+    "kind": "review_correction",
+    "locale": "en",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_review_correct_age",
+    "kind": "review_correction",
+    "locale": "en",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_review_correct_hmo",
+    "kind": "review_correction",
+    "locale": "en",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_review_correct_cardNumber",
+    "kind": "review_correction",
+    "locale": "en",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_review_correct_tier",
+    "kind": "review_correction",
+    "locale": "en",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_review_correct_firstName",
+    "kind": "review_correction",
+    "locale": "he",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_review_correct_lastName",
+    "kind": "review_correction",
+    "locale": "he",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_review_correct_idNumber",
+    "kind": "review_correction",
+    "locale": "he",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_review_correct_gender",
+    "kind": "review_correction",
+    "locale": "he",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_review_correct_age",
+    "kind": "review_correction",
+    "locale": "he",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_review_correct_hmo",
+    "kind": "review_correction",
+    "locale": "he",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_review_correct_cardNumber",
+    "kind": "review_correction",
+    "locale": "he",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_review_correct_tier",
+    "kind": "review_correction",
+    "locale": "he",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_unlabeled_id_then_card",
+    "kind": "unlabeled",
+    "locale": "en",
+    "expected_fields": 2,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_unlabeled_card_then_id",
+    "kind": "unlabeled",
+    "locale": "en",
+    "expected_fields": 2,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_unlabeled_id_then_card",
+    "kind": "unlabeled",
+    "locale": "he",
+    "expected_fields": 2,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_unlabeled_age_hmo_tier",
+    "kind": "unlabeled",
+    "locale": "he",
+    "expected_fields": 3,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_unlabeled_names",
+    "kind": "unlabeled",
+    "locale": "en",
+    "expected_fields": 2,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_unlabeled_names",
+    "kind": "unlabeled",
+    "locale": "he",
+    "expected_fields": 2,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_unlabeled_age",
+    "kind": "unlabeled",
+    "locale": "en",
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_revert_guard",
+    "kind": "revert",
+    "locale": "en",
+    "expected_fields": 2,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_revert_guard",
+    "kind": "revert",
+    "locale": "he",
+    "expected_fields": 2,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "phase_ok": true,
+    "replies_with_internal_jargon": 0,
+    "error": null,
+    "passed": true
+   }
+  ],
+  "executed": 25,
+  "defined": 25,
+  "passed": 25,
+  "by_kind": {
+   "review_correction": {
+    "cases": 16,
+    "passed": 16
+   },
+   "unlabeled": {
+    "cases": 7,
+    "passed": 7
+   },
+   "revert": {
+    "cases": 2,
+    "passed": 2
+   }
+  },
+  "fields_reverted_or_unexpectedly_changed": 0,
+  "replies_with_internal_jargon": 0
+ },
+ "usage_by_suite": {
+  "context": {
+   "chat_calls": 74,
+   "embedding_calls": 0,
+   "input_tokens": 112073,
+   "output_tokens": 1119,
+   "models": {
+    "mini": 74
+   },
+   "escalations": 0
+  }
+ },
+ "duration_s": 0.26
+}
