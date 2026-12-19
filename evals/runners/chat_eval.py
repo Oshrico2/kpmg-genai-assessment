@@ -5,6 +5,8 @@
     python -m evals.runners.chat_eval --live --confirm-live --real-kb   # BILLED, needs approval + live index
     python -m evals.runners.chat_eval --suite context    # conversation-context scenarios only (mock dry run)
     python -m evals.runners.chat_eval --suite context --live --confirm-live   # BILLED (~3 calls per turn)
+    python -m evals.runners.chat_eval --suite manual     # round-8 manual-testing scenarios (mock dry run)
+    python -m evals.runners.chat_eval --suite manual --live --confirm-live    # BILLED (12 cases, 16 turns)
 
 Persisted reports contain metrics, case ids and outcome codes only — never message text or profile values.
 """
@@ -25,6 +27,9 @@ import httpx
 
 from evals.fixtures.chat_context_cases import CASES as CONTEXT_CASES
 from evals.fixtures.chat_context_cases import score as context_score
+from evals.fixtures.chat_manual_cases import CANARIES as MANUAL_CANARIES
+from evals.fixtures.chat_manual_cases import CASES as MANUAL_CASES
+from evals.fixtures.chat_manual_cases import score as manual_score
 from knowledge.build_index import build
 from services.chat.app.config import ChatSettings
 from services.chat.app.main import create_app as chat_app
@@ -160,6 +165,8 @@ class CountingGateway(GatewayClient):
 
     suite: ClassVar[str] = "setup"
     usage: ClassVar[dict] = {}
+    # serialized outgoing requests, IN MEMORY ONLY (scanned for canaries; never written anywhere)
+    payloads: ClassVar[list[str]] = []
 
     def _rec(self, kind: str, resp) -> None:
         u = self.usage.setdefault(
@@ -180,11 +187,13 @@ class CountingGateway(GatewayClient):
         u["escalations"] += int(getattr(resp, "route_reason", "").startswith("escalation:"))
 
     async def chat(self, req):
+        self.payloads.append(req.model_dump_json())
         resp = await super().chat(req)
         self._rec("chat", resp)
         return resp
 
     async def embed(self, req):
+        self.payloads.append(req.model_dump_json())
         resp = await super().embed(req)
         self._rec("embed", resp)
         return resp
@@ -413,6 +422,57 @@ async def context_suite(chat, ckpt: Checkpoint) -> dict:
     }
 
 
+def canary_leaks(payloads: list[str], canaries: list[str]) -> int:
+    """Synthetic identity values found in outgoing Gateway requests (whole token, optional Hebrew prefixes)."""
+    blob = "\n".join(payloads).lower()  # pydantic JSON keeps non-ASCII characters as-is
+    return sum(
+        1
+        for c in canaries
+        if re.search(r"(?<![\w])[והבלמשכ]{0,2}" + re.escape(c.lower()) + r"(?![\w])", blob)
+    )
+
+
+async def manual_suite(chat, ckpt: Checkpoint, pause_s: float = 0.0) -> dict:
+    """Owner's round-8 manual live-testing failures, replayed with synthetic identities (priority order)."""
+    rows = []
+    CountingGateway.payloads.clear()
+    for case in MANUAL_CASES:
+        state, replies, error = json.loads(json.dumps(case["state"])), [], None
+        for msg in case["turns"]:
+            code, body = await _post(chat, {"state": state, "message": msg, "locale": case["locale"]})
+            if code != 200:
+                error = body["error"]["code"]
+                break
+            state = body["state"]
+            replies.append(body["reply"])
+            if pause_s:
+                await asyncio.sleep(pause_s)  # spread calls (Azure rate limits; retries are billed)
+        row = manual_score(case, state, replies, error)
+        ckpt.write("manual", row)
+        rows.append(row)
+        if error == "BUDGET_EXCEEDED":
+            break
+    by_kind: dict[str, dict] = {}
+    for r in rows:
+        k = by_kind.setdefault(r["kind"], {"cases": 0, "passed": 0})
+        k["cases"] += 1
+        k["passed"] += int(r["passed"])
+    return {
+        "cases": rows,
+        "executed": len(rows),
+        "defined": len(MANUAL_CASES),
+        "passed": sum(r["passed"] for r in rows),
+        "by_kind": by_kind,
+        "names_duplicated": sum(r["names_duplicated"] for r in rows),
+        "fields_reverted_or_unexpectedly_changed": sum(len(r["unexpectedly_changed_fields"]) for r in rows),
+        "replies_with_internal_jargon": sum(r["replies_with_internal_jargon"] for r in rows),
+        "replies_narrating_internal_steps": sum(r["replies_narrating_internal_steps"] for r in rows),
+        "gateway_requests_scanned": len(CountingGateway.payloads),
+        "gateway_payload_canary_leaks": canary_leaks(CountingGateway.payloads, MANUAL_CANARIES),
+        "note": "small_talk_acknowledged and narration counts are keyword heuristics",
+    }
+
+
 async def run(args) -> dict:
     if args.live:
         gw = CountingGateway(
@@ -455,6 +515,14 @@ async def run(args) -> dict:
         else "LIVE run",
         "checkpoint": str(ckpt.path.relative_to(ROOT)),
     }
+    if args.suite == "manual":
+        CountingGateway.suite = "manual"
+        report["manual"] = await manual_suite(chat, ckpt, pause_s=args.pause)
+        report["usage_by_suite"] = CountingGateway.usage
+        report["duration_s"] = round(time.perf_counter() - t0, 2)
+        await chat.aclose()
+        await gw.aclose()
+        return report
     if args.suite == "context":
         CountingGateway.suite = "context"
         report["context"] = await context_suite(chat, ckpt)
@@ -523,7 +591,8 @@ def main() -> None:
     ap.add_argument("--index-dir", default="", help="explicit index directory (e.g. knowledge/index_live)")
     ap.add_argument("--case", default="", help="only this collection case (focused re-test)")
     ap.add_argument("--repeat", type=int, default=1, help="repetitions of --case")
-    ap.add_argument("--suite", choices=["all", "context"], default="all")
+    ap.add_argument("--suite", choices=["all", "context", "manual"], default="all")
+    ap.add_argument("--pause", type=float, default=0.0, help="seconds between turns (live rate limits)")
     ap.add_argument("--live", action="store_true")
     ap.add_argument("--confirm-live", action="store_true")
     a = ap.parse_args()
@@ -539,7 +608,24 @@ def main() -> None:
     )
     if a.suite == "context":
         name = f"chat_context_{report['mode']}"
+    if a.suite == "manual":
+        name = f"chat_manual_{report['mode']}"
     (out / f"{name}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    if a.suite == "manual":
+        c = report["manual"]
+        print(
+            f"{name}: passed {c['passed']}/{c['executed']} (defined {c['defined']}) by_kind={c['by_kind']} "
+            f"dup_names={c['names_duplicated']} changed={c['fields_reverted_or_unexpectedly_changed']} "
+            f"jargon={c['replies_with_internal_jargon']} narration={c['replies_narrating_internal_steps']} "
+            f"payload_leaks={c['gateway_payload_canary_leaks']}/{c['gateway_requests_scanned']} "
+            f"usage={report['usage_by_suite']}"
+        )
+        for r in c["cases"]:
+            print(
+                f"  {'PASS' if r['passed'] else 'FAIL'} {r['case']} wrong={r['wrong_or_missing_fields']} "
+                f"changed={r['unexpectedly_changed_fields']} checks={r['checks']} err={r['error']}"
+            )
+        return
     if a.suite == "context":
         c = report["context"]
         print(

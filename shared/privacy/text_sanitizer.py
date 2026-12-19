@@ -98,10 +98,27 @@ class SanitizePolicy:
     mask_unknown_words: bool = True
     name_cues: bool = True
     capitalized_latin: bool = True
+    # The assistant's OWN earlier messages state the validation rules ("a card number is 9 digits", "age 0-120").
+    # Those numbers/words are not personal data; masking them turned the rule into "[[D3]] [[W5]]", the model then
+    # copied a reference into the rule and restoration printed the user's ID there. Only fixed rule phrases are kept.
+    keep_rule_phrases: bool = False
 
 
 COLLECT_POLICY = SanitizePolicy(min_digit_run=1)
+# history messages written by the assistant: same masking, but the fixed validation-rule phrases stay literal
+ASSISTANT_COLLECT_POLICY = SanitizePolicy(min_digit_run=1, keep_rule_phrases=True)
 QA_POLICY = SanitizePolicy(min_digit_run=5)
+
+# Fixed validation-rule phrases (value-free): "9 digits", "9-digit", "9 ספרות", "0-120", "between 0 and 120", "0 עד 120",
+# "בין 0 ל-120". A digit count is 1-2 digits, so an identifier can never match.
+RULE_PHRASE_RE = re.compile(
+    r"(?<![\d\w])\d{1,2}(?:\s*[-‐־]\s*|\s+)(?:digits?|ספרות)(?![\w])"
+    r"|(?<![\d\w])0(?:\s*[-–‐־]\s*|\s+(?:and|to|until|עד)\s+|\s+ל[-־]?)120(?!\d)",
+    re.IGNORECASE,
+)
+# words used only to state those rules; allowed in assistant history even if outside the vocabulary
+RULE_WORDS = frozenset({"digit", "digits", "check", "ספרות", "ספרת", "ביקורת", "תקינה", "תקין", "גילך"})
+_PLACEHOLDER_BASE = 0xE000  # private-use code points: neither letters, digits nor token characters
 
 
 def _norm(text: str) -> str:
@@ -120,10 +137,24 @@ def _mask_known_values(text: str, refmap: RefMap, known_values: list[str], prove
         else:
             parts = [re.escape(p) for p in v.split()]
             pattern = r"(?<![\w])(?:[והבלמשכ]{0,2})?" + r"\s+".join(parts) + r"(?![\w])"
-        kind = RefKind.DIGITS if _digits(v) == v else RefKind.WORD
-        text = re.sub(
-            pattern, lambda m, k=kind: refmap.add(m.group(0), k, provenance), text, flags=re.IGNORECASE
-        )
+        if _digits(v) == v:
+            text = re.sub(
+                pattern,
+                lambda m: refmap.add(m.group(0), RefKind.DIGITS, provenance),
+                text,
+                flags=re.IGNORECASE,
+            )
+        else:
+            # one reference PER WORD of a multi-word name: the model can still route the words separately (e.g. split
+            # a full name that was wrongly stored as the first name) without ever seeing them
+            text = re.sub(
+                pattern,
+                lambda m: re.sub(
+                    r"\S+", lambda w: refmap.add(w.group(0), RefKind.WORD, provenance), m.group(0)
+                ),
+                text,
+                flags=re.IGNORECASE,
+            )
     return text
 
 
@@ -142,6 +173,16 @@ def sanitize_text(
     provenance: str = "text",
 ) -> str:
     text = neutralize_token_shapes(_norm(text))
+    protected: list[str] = []
+    if policy.keep_rule_phrases:
+
+        def _protect(m: re.Match[str]) -> str:
+            if len(protected) >= 256:
+                return m.group(0)
+            protected.append(m.group(0))
+            return chr(_PLACEHOLDER_BASE + len(protected) - 1)
+
+        text = RULE_PHRASE_RE.sub(_protect, text)
     if known_values:
         text = _mask_known_values(text, refmap, known_values, provenance)
 
@@ -183,6 +224,8 @@ def sanitize_text(
 
     if policy.mask_unknown_words:
         text = _mask_words(text, refmap, vocabulary, policy, provenance)
+    for i, phrase in enumerate(protected):
+        text = text.replace(chr(_PLACEHOLDER_BASE + i), phrase)
     return text
 
 
@@ -233,7 +276,7 @@ def _mask_words(
                 mask = True
                 cue_budget -= 1
         if not mask and not vocabulary.is_allowed(word):
-            mask = True
+            mask = not (policy.keep_rule_phrases and lw in RULE_WORDS)
         if (
             not mask
             and policy.capitalized_latin

@@ -22,6 +22,16 @@ DOMAIN_TERMS = frozenset(
     """.split()
 )
 
+# Greetings / small talk the model must understand to reply like a person ("שלום, מה שלומך?" reached the model as
+# "שלום מה [[W1]]" because "שלומך" is not a frequent word form). Names are still removed via NAME_DENYLIST.
+CONVERSATION_TERMS = frozenset(
+    """
+    שלומך שלומכם שלומכן שלומו שלומה נשמע העניינים עניינים המצב מצב קורה בוקר צהריים ערב לילה טוב טובים טובה
+    סבבה אחלה מעולה בסדר יופי רבה נעים מאוד להכיר תודה תודות ומה ואתה ואת
+    whats what's how's hows sup howdy morning afternoon evening good fine great well nice meet thanks doing today
+    """.split()
+)
+
 FUNCTION_WORDS_EN = frozenset(
     "a an the and or but i i'm im am is are was my me you your it its of to in on at for from with by as "
     "this that these those be been not no yes do does did please thanks thank hi hello hey".split()
@@ -63,7 +73,7 @@ class Vocabulary:
     def __init__(self, *, top_n: int = 8_000, extra_terms: frozenset[str] = frozenset()):
         base = frequent_words("en", top_n) | frequent_words("he", top_n)
         self._allowed = (
-            base | DOMAIN_TERMS | FUNCTION_WORDS_EN | FUNCTION_WORDS_HE | extra_terms
+            base | DOMAIN_TERMS | CONVERSATION_TERMS | FUNCTION_WORDS_EN | FUNCTION_WORDS_HE | extra_terms
         ) - NAME_DENYLIST
         # Stems of domain/KB terms (e.g. "סתימות" -> "סתימ" also admits "סתימה"); only for words of 4+ letters.
         self._stems = frozenset(stem_he(t) for t in extra_terms if len(t) >= 4 and "א" <= t[0] <= "ת")

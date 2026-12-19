@@ -145,7 +145,11 @@ def test_guard_detects_only_labelled_valid_unstored_identifiers():
     assert card and "cardNumber" in card  # nearest cue wins ("card")
     state.profile.idNumber = "000000018"
     assert unapplied_labeled_identifiers(f"ID {t['id']}", m, state) is None  # already stored
-    assert unapplied_labeled_identifiers(f"the number {t['id']}", m, ChatState()) is None  # unlabelled
+    # unlabelled while both ID and card are missing: never assigned by code, but never silently ignored either
+    note = unapplied_labeled_identifiers(f"the number {t['id']}", m, ChatState())
+    assert (
+        "- idNumber or cardNumber:" in note and "\n- idNumber:" not in note and "\n- cardNumber:" not in note
+    )
 
 
 def test_guard_ignores_inline_legend_and_binds_cue_to_nearest_reference():

@@ -100,7 +100,7 @@ reruns (verified in E2E). Reload or navigation clears the conversation (document
 | Malformed model output | extraction: one escalation, then 502; QA: escalation, then deterministic source quote |
 | Privacy guard finding or guard error | fail closed: 422 `PRIVACY_BLOCKED`, nothing sent |
 | Budget reached / live disabled | 429 `BUDGET_EXCEEDED` / 503 `LIVE_DISABLED`; no silent mock fallback |
-| KB index missing or mode mismatch | 503 `INDEX_MISSING` with rebuild instructions; `/ready` shows `degraded` |
+| KB index missing / mode mismatch | 503 `INDEX_MISSING` / `INDEX_MODE_MISMATCH` (checked against the Gateway's config-only `/ready` before the billed query embedding); `/ready` shows `degraded`, `gateway_mode`, `index_matches_gateway` |
 | Gateway unreachable | 503 `PROVIDER_UNAVAILABLE` from origin service |
 
 ## Why no database / vector DB / extra infrastructure

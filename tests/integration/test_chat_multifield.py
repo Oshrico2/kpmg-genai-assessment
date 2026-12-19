@@ -160,7 +160,11 @@ def test_detection_rules():
         f"- age: {t['age']}",
         "- gender: female",
     }
-    assert lines(unapplied_user_values(f"the number {t['age']}", m, s)) == set()  # unlabelled number
+    # a bare 1-3 digit number can only be the age (the only such field) when the message is made of values only ...
+    assert lines(unapplied_user_values(f"the number {t['age']}", m, s)) == {f"- age: {t['age']}"}
+    # ... but not inside other content, and not outside collection
+    assert lines(unapplied_user_values(f"I have {t['age']} cousins", m, s)) == set()
+    assert lines(unapplied_user_values(f"the number {t['age']}", m, ChatState(phase="review"))) == set()
     assert lines(unapplied_user_values(f"age {t['big']}", m, s)) == set()  # not a valid age
     assert lines(unapplied_user_values("I'm not female", m, s)) == set()  # negated
     s.profile.hmo = "clalit"

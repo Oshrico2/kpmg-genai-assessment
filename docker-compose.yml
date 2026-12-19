@@ -61,7 +61,9 @@ services:
       CHAT_STATE_SECRET: ${CHAT_STATE_SECRET:-}
       KNOWLEDGE_INDEX_DIR: /app/knowledge/index
       METRICS_DIR: /app/var/metrics
-    volumes: ["./knowledge/index:/app/knowledge/index:ro"]
+    # live mode: KNOWLEDGE_INDEX_HOST_DIR=./knowledge/index_live (a mock index with a live gateway is refused with
+    # INDEX_MODE_MISMATCH before any billed embedding call; /ready shows "degraded")
+    volumes: ["${KNOWLEDGE_INDEX_HOST_DIR:-./knowledge/index}:/app/knowledge/index:ro"]
     ports: ["127.0.0.1:8002:8002"]
 
   frontend:

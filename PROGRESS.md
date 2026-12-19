@@ -59,9 +59,26 @@ ZIP `Home-Assignment-GenAI-KPMG-caf77ef…zip` (project root, git-ignored); read
   Follow-up for the 2 bare ID+card failures (order note, order-mismatch rejection, guard round on GPT-4o): mock-
   verified, live re-test pending approval.
 
+- 2026-12-19 round 8 (no live calls; owner's manual live testing): (1) the user's ID was restored into the card
+  digit-count rule — the assistant's own "9 digits" was masked into references and the model copied the ID reference;
+  rule phrases now stay literal in assistant history and restoration never prints an identifier as a count;
+  (2) bare ages missed — "מה גילך" / "כמה אתה בן" / request sentences / "גילי" now recognized, bare small number = age
+  when it is the only open 1–3 digit field; (3) code-computed "still missing" note + prompt `collect_user_v3`→`v4`;
+  (4) single corrections verified to update the rendered review card (8 fields × HE/EN + browser E2E);
+  (5) Q&A "index missing" = mock index loaded next to a live Gateway (Chat started before `KNOWLEDGE_INDEX_DIR` was
+  set) — now `INDEX_MODE_MISMATCH` before the billed embedding, `/ready` degraded, index dir follows `AI_MODE`,
+  `make verify-index` (live index verified offline: 348 records, ada-002, sources/parser/fingerprint current).
+  254 tests + 6 E2E pass; mock context 25/25; mutation check: 29 new tests fail on the previous code.
+  Owner's live transcript on v3 then showed first = last = full name and an ignored bare ID: the validation guard
+  mapped a full-name answer to firstName and proposed the (single-reference) stored name as lastName. Fixed: one
+  reference per word of a known name, full-name → first + last mapping, restated names excluded, ambiguous bare
+  9-digit flagged (store from context or ask); prompt `collect_user_v4` (small talk, grouped questions, natural
+  acknowledgements). Transcript replay (synthetic identities) 8 tests; mutation-checked. 262 tests + 6 E2E pass.
+  Live re-test pending approval.
+
 ## CI
 Latest run before live work: lint-test ✅, e2e ✅, docker ✅ (GitHub Actions).
 
 ## Next (needs a new approval)
-Live re-test of the round-7 bare-answer follow-up (≈ 40 calls); repeat the live chat suite for reliability statistics
+Live re-test of the round-7 bare-answer follow-up and the round-8 fixes (≈ 40–60 calls); repeat the live chat suite for reliability statistics
 (≈ 40 calls per run).

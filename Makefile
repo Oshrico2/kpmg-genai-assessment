@@ -1,7 +1,7 @@
 PY ?= .venv/bin/python
 export PYTHONPATH := $(CURDIR)
 
-.PHONY: install lint test check index run e2e evals preflight
+.PHONY: install lint test check index verify-index run e2e evals preflight
 
 install:            ## create venv and install pinned dev dependencies
 	python3.12 -m venv .venv && $(PY) -m pip install -r requirements/dev.txt
@@ -16,6 +16,9 @@ check: lint test
 
 index:              ## build the local KB index with offline mock vectors
 	$(PY) -m knowledge.build_index
+
+verify-index:       ## offline check of the index Chat would load (mode vs AI_MODE, stale sources, shapes)
+	$(PY) -m knowledge.verify_index
 
 run:                ## run all services locally (mock mode by default)
 	./scripts/run_local.sh

@@ -25,21 +25,21 @@ Mock evidence is never counted as live model quality.
 | P2-04 | Gradio/Streamlit frontend | Streamlit app, 5 views | E2E; live UI smoke test (`docs/screenshots/live_*.png`) | pass |
 | P2-05 | Collection and Q&A phases | `orchestrator.py` phases collect→review→qa | `test_english_collection_review_confirm_and_qa`, E2E | pass |
 | P2-06 | Azure OpenAI Python client | Gateway adapter | live preflight | pass |
-| P2-07 | Separate prompts for collection and Q&A | `collect_user_v2.md`, `qa_v1.md` | prompt versions in requests/reports | pass |
+| P2-07 | Separate prompts for collection and Q&A | `collect_user_v4.md`, `qa_v1.md` | prompt versions in requests/reports | pass |
 | P2-08 | Use the phase2_data HTML files as KB | `knowledge/parser.py` (324 benefit records) | `test_real_kb_facts` (realdata), `test_synthetic_kb_structure` | pass |
 | P2-09 | Hebrew and English | bilingual UI/prompts/errors; RTL/LTR | HE/EN tests and E2E | pass |
 | P2-10 | Error handling & validation | typed error taxonomy, strict schemas, limits | `test_strict_request_validation`, gateway error tests | pass |
 | P2-11 | Logging of activities/errors/interactions | allowlisted JSON logs + metrics | `test_log_formatter_*`, `test_reply_and_metrics_contain_no_raw_values` | pass |
-| P2-12 | First & last name | `profile.check_name`, refs | HE/EN multi-word tests | pass |
+| P2-12 | First & last name | `profile.check_name`, refs (one per word); full-name answers split into first + last | HE/EN multi-word tests; `test_chat_live_transcript.py` | pass (live-transcript fixes mock-verified) |
 | P2-13 | ID: valid 9 digits | checksum + leading zeros; stale-reference rule + post-turn validation guard for corrections | `test_field_checks`, `test_israeli_id`, `test_chat_id_correction.py`; live ×3: corrected ID stored 3/3 | pass |
 | P2-14 | Gender | explicit only (never inferred) | prompt rule; field tests | pass |
-| P2-15 | Age 0–120 | strict int, 0 vs missing | boundary tests; `age_zero_boundary` eval | pass |
+| P2-15 | Age 0–120 | strict int, 0 vs missing; bare ages recognized from HE/EN question forms and as the only 1–3 digit field | boundary tests; `age_zero_boundary` eval; `test_chat_manual_round8.py` | pass (round-8 age fixes mock-verified) |
 | P2-16 | HMO Maccabi/Meuhedet/Clalit | enum + HE/EN synonyms; others rejected | `test_field_checks` | pass |
 | P2-17 | HMO card 9 digits | string, leading zeros | tests; E2E review shows `012345678` | pass |
 | P2-18 | Tier Gold/Silver/Bronze | enum + synonyms | tests | pass |
-| P2-19 | Review, correction, confirmation | `request_confirmation`, revision invalidation, button/affirmation gate, HMAC token; partial updates preserve validated fields; refreshed review after a correction | `test_correction_after_review_*`, `test_llm_confirmation_requires_explicit_user_approval`, `test_chat_context.py` (8 fields × HE/EN), E2E; live round 7: corrections 16/16, reverts 2/2 | pass (live, single run) |
+| P2-19 | Review, correction, confirmation | `request_confirmation`, revision invalidation, button/affirmation gate, HMAC token; partial updates preserve validated fields; refreshed review after a correction | `test_correction_after_review_*`, `test_llm_confirmation_requires_explicit_user_approval`, `test_chat_context.py` (8 fields × HE/EN), `test_chat_manual_round8.py` (each single correction updates the rendered profile, 8 fields × HE/EN), E2E one-by-one card corrections; live round 7: corrections 16/16, reverts 2/2 | pass (live, single run) |
 | P2-20 | LLM-managed collection, no hardcoded Q&A/form | native tools; read-only review card only; code-side validation guards incl. bare answers mapped by the assistant's pending question (model still performs every update) | final live suite: 27/27 fields, 4/4 reviews, 3 guard recoveries; `test_chat_multifield.py`, `test_chat_context.py` | pass (live, small sample); bare answers live 5/7 → follow-up fixes mock-verified |
-| P2-21 | Answers by user's HMO & tier from KB | deterministic filter + cosine + citations + number check | live: hit@4 1.0, 0 wrong-HMO/tier results, grounded HE/EN answers with 80% | pass (live, small sample) |
+| P2-21 | Answers by user's HMO & tier from KB | deterministic filter + cosine + citations + number check | live: hit@4 1.0, 0 wrong-HMO/tier results, grounded HE/EN answers with 80%; index/gateway mode mismatch refused before any billed embedding (`INDEX_MODE_MISMATCH`, `/ready` degraded), `make verify-index` | pass (live, small sample) |
 | P2-22 | All info + history passed each request | `ChatRequest.state` envelope | API contract + restart tests | pass |
 | S-01 | Source code via GitHub | private repo `Oshrico2/kpmg-genai-assessment` | `gh repo view` → PRIVATE; CI runs | pass |
 | S-02 | Setup and run instructions | `README.md`, `.env.example`, `Makefile`, Compose | fresh-clone instructions; CI docker smoke | pass |

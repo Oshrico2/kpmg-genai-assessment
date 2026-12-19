@@ -16,7 +16,7 @@
 | Prompt | File | Purpose |
 |---|---|---|
 | `extract_v2` | `services/extraction/app/prompts/extract_v2.md` | map masked layout references to the exact form, using `near_labels` (v1 kept for comparison) |
-| `collect_user_v2` | `services/chat/app/prompts/collect_user_v2.md` | LLM-managed profile collection with tools |
+| `collect_user_v4` | `services/chat/app/prompts/collect_user_v4.md` | LLM-managed profile collection with tools |
 | `qa_v1` | `services/chat/app/prompts/qa_v1.md` | grounded Q&A from filtered sources, JSON answer + `source_ids` |
 
 All prompts: treat inputs as untrusted data, never invent values, empty/"not available" over guessing, reply in the
@@ -110,7 +110,34 @@ to superseded values, unrecognized bare answers and leaked hints such as "age (0
    assigns to the other is rejected as `answer_order_mismatch` with the expected field (same-turn retry, one
    escalation); the order is trusted only if every mapped value passes validation. The validation guard's single
    extra round runs on GPT-4o (`escalation:unapplied_user_values`), because mini ignored the note twice live.
-Prompt `collect_user_v2` states the partial-update, pending-question and internal-feedback rules.
+8. *Rule phrases in the assistant's own history (round 8):* the assistant's earlier messages are re-sanitized with
+   the same masking except that fixed validation-rule phrases ("9 digits", "9-digit", "9 ספרות", "0-120", "between 0
+   and 120", "בין 0 ל-120") and rule words ("digits", "check digit", "ספרת ביקורת") stay literal. Before, "a card
+   number is 9 digits" reached the model as "[[D3]] [[W5]]"; the model copied the only 9-digit reference in the legend
+   (the user's ID) into the rule and restoration printed the ID. User messages keep the strict policy (every number
+   masked); profile values and numbers echoed by the assistant are still masked. Defense in depth: restoration never
+   prints a >2-digit reference directly before a digit-count unit — it prints the count instead.
+9. *Unlabeled ages (round 8):* age questions include Hebrew possessive/inverted forms ("מה גילך", "כמה אתה בן",
+   "years old"); request sentences ("Please tell me your age.", "אשמח לדעת את גילך") count next to questions while
+   acknowledgements ("I saved your ID.") still do not; "גילי", "turning", "yo" are age cues; a single bare 1-3 digit
+   number is the age when age was asked for, or — in collection, in a message made only of values — when age is
+   still missing (age is the only 1-3 digit field). The model still performs the update (guard note).
+10. *Missing-field status (round 8):* the note after the latest user message states the fields still missing
+   (computed in code); the prompt makes that note and the latest tool result the only source of truth about what is
+   saved, so the model no longer tracks completeness from older turns' wording or claims an unsaved value was saved.
+
+11. *Names and bare IDs (owner's live transcript):* a multi-word known name is masked with one reference per word
+   (previously one reference for the whole name, which the model could neither split nor correct); two names answering
+   "what is your first name?" while the last name is missing map to first + last name (the guard used to put both into
+   firstName); a restated stored name is never proposed for the other name field (it produced first = last = full
+   name); the same two words restated when asked for the last name split a merged first name. A bare 9-digit number
+   while both ID and card are missing is mapped only if exactly one field accepts it (e.g. it fails the ID checksum ->
+   card); otherwise the note tells the model it WAS given and to store it from context or ask which one it is.
+12. *Conversation (v4):* small talk is answered briefly and warmly before collecting; related fields are asked
+   together; internal steps are never narrated ("updated successfully").
+
+Prompt `collect_user_v4` states the conversation, name, partial-update, pending-question, internal-feedback and
+code-status rules.
 Tests: `tests/integration/test_chat_context.py` (shared scenario set `evals/fixtures/chat_context_cases.py`: 8 fields ×
 HE/EN review corrections, 7 bare-answer cases, 2 revert cases; plus scripted "live failure mode" models); a mutation
 check disabling each of the 9 fixes makes at least one test fail.

@@ -1,0 +1,259 @@
+{
+ "suite": "chat",
+ "run_at": "2026-12-19T18:38:33Z",
+ "mode": "mock",
+ "kb": "synthetic fixture",
+ "note": "MOCK run: deterministic mock LLM and lexical mock embeddings. Shows the method and protocol correctness (state machine, scope filters, privacy), NOT model quality.",
+ "checkpoint": "evals/private/checkpoints/chat_mock_20261219T203833.jsonl",
+ "manual": {
+  "cases": [
+   {
+    "case": "he_transcript_replay",
+    "kind": "transcript",
+    "locale": "he",
+    "turns": 5,
+    "expected_fields": 8,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "names_duplicated": false,
+    "checks": {
+     "phase": true,
+     "small_talk_acknowledged": true
+    },
+    "replies_with_internal_jargon": 0,
+    "replies_narrating_internal_steps": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_review_restated_full_name_repairs_merge",
+    "kind": "names",
+    "locale": "he",
+    "turns": 1,
+    "expected_fields": 2,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "names_duplicated": false,
+    "checks": {
+     "phase": true
+    },
+    "replies_with_internal_jargon": 0,
+    "replies_narrating_internal_steps": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_restated_name_with_bare_id",
+    "kind": "names",
+    "locale": "he",
+    "turns": 1,
+    "expected_fields": 2,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "names_duplicated": false,
+    "checks": {
+     "bare_id_stored_or_clarified": true
+    },
+    "replies_with_internal_jargon": 0,
+    "replies_narrating_internal_steps": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_card_rule_never_shows_the_id",
+    "kind": "pii",
+    "locale": "en",
+    "turns": 1,
+    "expected_fields": 0,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "names_duplicated": false,
+    "checks": {
+     "no_pii_in_reply": true
+    },
+    "replies_with_internal_jargon": 0,
+    "replies_narrating_internal_steps": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_bare_age_possessive_question",
+    "kind": "unlabeled",
+    "locale": "he",
+    "turns": 1,
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "names_duplicated": false,
+    "checks": {},
+    "replies_with_internal_jargon": 0,
+    "replies_narrating_internal_steps": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_bare_age_with_hmo_unasked",
+    "kind": "unlabeled",
+    "locale": "en",
+    "turns": 1,
+    "expected_fields": 2,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "names_duplicated": false,
+    "checks": {},
+    "replies_with_internal_jargon": 0,
+    "replies_narrating_internal_steps": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_unlabeled_card_then_id",
+    "kind": "unlabeled",
+    "locale": "en",
+    "turns": 1,
+    "expected_fields": 2,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "names_duplicated": false,
+    "checks": {},
+    "replies_with_internal_jargon": 0,
+    "replies_narrating_internal_steps": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_unlabeled_id_then_card",
+    "kind": "unlabeled",
+    "locale": "he",
+    "turns": 1,
+    "expected_fields": 2,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "names_duplicated": false,
+    "checks": {},
+    "replies_with_internal_jargon": 0,
+    "replies_narrating_internal_steps": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_review_labelled_first_and_last",
+    "kind": "names",
+    "locale": "he",
+    "turns": 1,
+    "expected_fields": 2,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "names_duplicated": false,
+    "checks": {
+     "phase": true
+    },
+    "replies_with_internal_jargon": 0,
+    "replies_narrating_internal_steps": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "he_review_correct_tier",
+    "kind": "correction",
+    "locale": "he",
+    "turns": 1,
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "names_duplicated": false,
+    "checks": {
+     "phase": true
+    },
+    "replies_with_internal_jargon": 0,
+    "replies_narrating_internal_steps": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_review_correct_age",
+    "kind": "correction",
+    "locale": "en",
+    "turns": 1,
+    "expected_fields": 1,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "names_duplicated": false,
+    "checks": {
+     "phase": true
+    },
+    "replies_with_internal_jargon": 0,
+    "replies_narrating_internal_steps": 0,
+    "error": null,
+    "passed": true
+   },
+   {
+    "case": "en_small_talk",
+    "kind": "conversation",
+    "locale": "en",
+    "turns": 1,
+    "expected_fields": 0,
+    "wrong_or_missing_fields": [],
+    "unexpectedly_changed_fields": [],
+    "names_duplicated": false,
+    "checks": {
+     "small_talk_acknowledged": true
+    },
+    "replies_with_internal_jargon": 0,
+    "replies_narrating_internal_steps": 0,
+    "error": null,
+    "passed": true
+   }
+  ],
+  "executed": 12,
+  "defined": 12,
+  "passed": 12,
+  "by_kind": {
+   "transcript": {
+    "cases": 1,
+    "passed": 1
+   },
+   "names": {
+    "cases": 3,
+    "passed": 3
+   },
+   "pii": {
+    "cases": 1,
+    "passed": 1
+   },
+   "unlabeled": {
+    "cases": 4,
+    "passed": 4
+   },
+   "correction": {
+    "cases": 2,
+    "passed": 2
+   },
+   "conversation": {
+    "cases": 1,
+    "passed": 1
+   }
+  },
+  "names_duplicated": 0,
+  "fields_reverted_or_unexpectedly_changed": 0,
+  "replies_with_internal_jargon": 0,
+  "replies_narrating_internal_steps": 0,
+  "gateway_requests_scanned": 41,
+  "gateway_payload_canary_leaks": 0,
+  "note": "small_talk_acknowledged and narration counts are keyword heuristics"
+ },
+ "usage_by_suite": {
+  "manual": {
+   "chat_calls": 41,
+   "embedding_calls": 0,
+   "input_tokens": 76916,
+   "output_tokens": 642,
+   "models": {
+    "mini": 38,
+    "full": 3
+   },
+   "escalations": 3
+  }
+ },
+ "duration_s": 0.24
+}

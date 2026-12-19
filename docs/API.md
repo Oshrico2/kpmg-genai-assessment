@@ -19,7 +19,7 @@ and `/ready` (configuration-only readiness) never call Azure.
 | `PRIVACY_BLOCKED` | 422 | egress guard finding (categories only) |
 | `RATE_LIMITED` / `TIMEOUT` / `PROVIDER_UNAVAILABLE` | 429/504/503 | transient provider/network (after bounded retries) |
 | `PROVIDER_AUTH` / `PROVIDER_NOT_FOUND` / `PROVIDER_BAD_RESPONSE` | 502 | configuration or unusable output |
-| `BUDGET_EXCEEDED` / `LIVE_DISABLED` / `INDEX_MISSING` | 429/503/503 | guards |
+| `BUDGET_EXCEEDED` / `LIVE_DISABLED` / `INDEX_MISSING` / `INDEX_MODE_MISMATCH` | 429/503/503/503 | guards (mismatch = mock index with live Gateway or vice versa) |
 
 ## Extraction — `POST /v1/extract` (multipart `file`)
 

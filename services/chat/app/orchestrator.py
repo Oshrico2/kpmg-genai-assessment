@@ -49,16 +49,26 @@ from shared.observability.logging import log_event
 from shared.observability.metrics import MetricsStore
 from shared.privacy import guard
 from shared.privacy.refs import TOKEN_RE, RefMap, UnknownRefError
-from shared.privacy.text_sanitizer import COLLECT_POLICY, QA_POLICY, mask_known_values, sanitize_text
+from shared.privacy.text_sanitizer import (
+    ASSISTANT_COLLECT_POLICY,
+    COLLECT_POLICY,
+    QA_POLICY,
+    mask_known_values,
+    sanitize_text,
+)
 from shared.privacy.vocabulary import MEDICAL_TERMS_EN, get_vocabulary
 
 logger = logging.getLogger("chat")
 PROMPTS = Path(__file__).parent / "prompts"
-COLLECT_PROMPT_VERSION = "collect_user_v2"
+COLLECT_PROMPT_VERSION = "collect_user_v4"
 QA_PROMPT_VERSION = "qa_v1"
 MAX_COLLECT_ROUNDS = 4
 MAX_QA_ROUNDS = 2
 NUM_RE = re.compile(r"\d+(?:[.,]\d+)?%?")
+# a reference optionally followed by a digit-count unit ("[[D1_x]] digits", "[[D1_x]]-digit", "[[D1_x]] ספרות")
+RESTORE_RE = re.compile(
+    TOKEN_RE.pattern + r"(?P<unit>(?:\s*[-‐־]\s*|\s+)(?:digits?|ספרות)(?![\w]))?", re.IGNORECASE
+)
 
 TEXT = {
     "en": {
@@ -82,8 +92,22 @@ TEXT = {
 
 ID_CUES = {"id", "ת.ז", "תז", 'ת"ז', "ת״ז", "זהות", "תעודת", "teudat", "identity"}
 CARD_CUES = {"card", "כרטיס"}
-AGE_CUES_BEFORE = {"age", "aged", "גיל", "בן", "בת", "i'm", "im", "am"}
-AGE_CUES_AFTER = {"years", "year", "yrs", "old", "שנים", "שנה"}
+AGE_CUES_BEFORE = {
+    "age",
+    "aged",
+    "turning",
+    "turned",
+    "גיל",
+    "גילי",
+    "גילו",
+    "גילה",
+    "בן",
+    "בת",
+    "i'm",
+    "im",
+    "am",
+}
+AGE_CUES_AFTER = {"years", "year", "yrs", "yo", "y/o", "old", "שנים", "שנה"}
 TIER_CUES = {"tier", "plan", "level", "membership", "מסלול", "רמת", "ביטוח"}
 GENDER_WORDS = {"male", "female", "man", "woman", "זכר", "נקבה", "גבר", "אישה", "אשה"}
 NEGATIONS = {"not", "no", "isn't", "never", "לא", "אינני", "איני", "אינו"}
@@ -169,7 +193,9 @@ FIELD_PATTERNS: list[tuple[tuple[str, ...], re.Pattern[str]]] = [
     (
         ("age",),
         re.compile(
-            rf"\bage\b|how\s+old|(?<![{HE}])[הובל]?גיל(?![{HE}])|(?:בן|בת)(?:/(?:בן|בת))?\s+כמה", re.I
+            rf"\bage\b|how\s+old|years\s+old|(?<![{HE}])[הובל]?גיל(?:ך|כם|ו|ה|י)?(?![{HE}])"
+            rf"|(?:בן|בת)(?:/(?:בן|בת))?\s+כמה|כמה\s+(?:את|אתה|אתם|את/ה)\s+(?:בן|בת)",
+            re.I,
         ),
     ),
     (
@@ -177,6 +203,13 @@ FIELD_PATTERNS: list[tuple[tuple[str, ...], re.Pattern[str]]] = [
         re.compile(rf"\bgender\b|\bsex\b|(?<![{HE}])[הובל]?מין(?![{HE}])|(?<![{HE}])[הובל]?מגדר", re.I),
     ),
 ]
+
+
+REQUEST_RE = re.compile(
+    r"\b(?:please|tell\s+me|let\s+me\s+know|(?:i\s+)?(?:still\s+)?need|share|provide|send|enter|type)\b"
+    r"|(?<![֐-׿])(?:אנא|בבקשה|אשמח|צריך|צריכה|ספר(?:י|ו)?|שלח(?:י|ו)?|כתב(?:י|ו)|הזן|הזיני)(?![֐-׿])",
+    re.I,
+)
 
 
 def pending_fields(state: ChatState) -> list[str]:
@@ -196,8 +229,9 @@ def pending_fields(state: ChatState) -> list[str]:
     if not last:
         return []
     sentences = re.split(r"(?<=[!?\n])|(?<=\.)(?=\s|$)", last)
-    questions = [x for x in sentences if "?" in x]
-    text = " ".join(questions or sentences)
+    # questions and explicit requests ("Please tell me your age.") count; acknowledgements ("I saved your ID.") do not
+    asks = [x for x in sentences if "?" in x or REQUEST_RE.search(x)]
+    text = " ".join(asks or sentences)
     hits: list[tuple[int, str]] = []
     for fields, pattern in FIELD_PATTERNS:
         for m in pattern.finditer(text):
@@ -255,6 +289,7 @@ def unapplied_user_values(
     labelled: set[str] = set()  # tokens claimed by a cue
     unlabelled9: list[str] = []
     unlabelled_small: list[str] = []
+    ambiguous9: list[str] = []
     word_refs: list[str] = []
     other_words = 0
 
@@ -402,24 +437,48 @@ def unapplied_user_values(
             if order_map is not None:
                 order_map[tok] = f
     elif len(unlabelled9) == 1 and not p9 and state.phase == "collect":
+        digits = "".join(c for c in refmap.get(unlabelled9[0]).original if c.isdigit())
         gaps = [f for f in ("idNumber", "cardNumber") if status[f] != "valid" and f not in found]
-        if len(gaps) == 1:  # only one 9-digit field still missing: the bare number can only be that one
-            digits = "".join(c for c in refmap.get(unlabelled9[0]).original if c.isdigit())
-            if pv.check_field(gaps[0], digits).reason is None:
-                found.setdefault(gaps[0], set()).add(unlabelled9[0])
-    if len(unlabelled_small) == 1 and "age" not in found and "age" in pending:
+        fits = [f for f in gaps if pv.check_field(f, digits).reason is None]
+        if len(fits) == 1:  # only one open 9-digit field accepts it (e.g. not a valid ID -> the card)
+            found.setdefault(fits[0], set()).add(unlabelled9[0])
+        elif len(fits) == 2:  # could be either: the model must store it from context or ASK - never ignore it
+            ambiguous9.append(unlabelled9[0])
+    # Age is the only field that takes a 1-3 digit number: a single bare small number answers it when it was asked
+    # for, or (collection, message made only of values) when age is the only such field still missing.
+    age_open = status["age"] != "valid" and state.phase == "collect" and not other_words
+    if len(unlabelled_small) == 1 and "age" not in found and ("age" in pending or age_open):
         if (
             pv.check_age("".join(c for c in refmap.get(unlabelled_small[0]).original if c.isdigit())).reason
             is None
         ):
             found.setdefault("age", set()).add(unlabelled_small[0])
     pn = [f for f in pending if f in ("firstName", "lastName") and f not in found]
-    if word_refs and not other_words and pn:
-        if len(pn) == 2 and len(word_refs) == 2:
-            found.setdefault(pn[0], set()).add(word_refs[0])
-            found.setdefault(pn[1], set()).add(word_refs[1])
-        elif len(pn) == 1 and len(word_refs) <= 2:
-            found.setdefault(pn[0], set()).add(" ".join(word_refs))
+    p = state.profile
+    words = [refmap.get(t).original.strip() for t in word_refs]
+    stored = {v for v in (p.firstName, p.lastName) if v}
+    if (
+        len(word_refs) == 2
+        and not other_words
+        and status["lastName"] != "valid"
+        and (pn == ["firstName"] or (pn == ["lastName"] and p.firstName.split() == words))
+    ):
+        # Two names answering "what is your first name?" while the last name is missing are first + last name; the
+        # same two words restated when asked for the last name split a first name that wrongly holds both.
+        found.setdefault("firstName", set()).add(word_refs[0])
+        found.setdefault("lastName", set()).add(word_refs[1])
+    elif word_refs and not other_words and pn:
+        # a restated stored name ("I'm Dana Levi" after it was saved) is not an answer for another name field
+        fresh = [
+            t
+            for t, w in zip(word_refs, words, strict=True)
+            if w not in stored and w not in " ".join(stored).split()
+        ]
+        if len(pn) == 2 and len(fresh) == 2:
+            found.setdefault(pn[0], set()).add(fresh[0])
+            found.setdefault(pn[1], set()).add(fresh[1])
+        elif len(pn) == 1 and 1 <= len(fresh) <= 2:
+            found.setdefault(pn[0], set()).add(" ".join(fresh))
 
     lines = []
     for field_name in pv.FIELDS:
@@ -438,6 +497,12 @@ def unapplied_user_values(
             if pv.check_field(field_name, restored).value == getattr(state.profile, field_name):
                 continue
         lines.append(f"- {field_name}: {value}")
+    for tok in ambiguous9:
+        lines.append(
+            f"- idNumber or cardNumber: {tok} (an unlabelled 9-digit number; both are still missing). Store it if "
+            "the conversation makes clear which one it is; otherwise ask the user whether it is the ID or the card "
+            "number - it WAS given, never ask for it as if it was missing"
+        )
     if not lines:
         return None
     return (
@@ -445,25 +510,33 @@ def unapplied_user_values(
         + "\n".join(lines)
         + "\nIf the user is providing or correcting them, call update_user_profile now with ALL of them "
         "(use the exact references / normalized values shown). Unlabelled values were matched to the fields you "
-        "asked for, in the order you asked."
+        "asked for, in the order you asked (a bare 1-3 digit number can only be the age; two names answering a "
+        "first-name question while the last name is missing are first + last name)."
     )
 
 
 unapplied_labeled_identifiers = unapplied_user_values  # backwards-compatible name
 
 
-def _with_inline_legend(text: str, refmap: RefMap, asked: list[str] | None = None) -> str:
+def _with_inline_legend(
+    text: str, refmap: RefMap, asked: list[str] | None = None, missing: list[str] | None = None
+) -> str:
     """Append a value-free note right after the message: which digit references have how many digits, and (latest
-    message only) which fields the assistant's previous question asked for, in order."""
+    message only) which fields the assistant's previous question asked for, in order, and which fields are still
+    missing right now (computed in code, so the model never tracks completeness from older turns' wording)."""
     notes = []
     for tok in dict.fromkeys(m.group(0) for m in TOKEN_RE.finditer(text)):
         entry = refmap.get(tok)
         if entry.kind.value == "D":
             notes.append(f"{tok}={sum(c.isdigit() for c in entry.original)} digits")
-    if not notes:
+    extra = []
+    if asked and notes:
+        extra.append(f"your previous question asked for, in order: {', '.join(asked)}")
+    if missing is not None:
+        extra.append(f"fields still missing before this message: {', '.join(missing) or 'none'}")
+    if not notes and not extra:
         return text
-    order = f"; your previous question asked for, in order: {', '.join(asked)}" if asked else ""
-    return text + f"\n(references: {', '.join(notes)}{order})"
+    return text + f"\n(references: {', '.join(notes) or 'none'}{''.join('; ' + e for e in extra)})"
 
 
 def _prompt(name: str) -> str:
@@ -487,6 +560,7 @@ class ChatOrchestrator:
         self.collect_prompt = _prompt(COLLECT_PROMPT_VERSION)
         self.qa_prompt = _prompt(QA_PROMPT_VERSION)
         self.mode = "mock"
+        self.gateway_mode: str | None = None  # last mode the Gateway reported (config /ready or any response)
 
     # ------------------------------------------------------------------ integrity
     def sign(self, state: ChatState) -> str:
@@ -605,9 +679,9 @@ class ChatOrchestrator:
         user_tokens: set[str] = set()
         for i, h in enumerate([h for h in state.history if h.phase in ("collect", "review")][-12:]):
             prov = f"{h.role}:h{i}"
-            text = sanitize_text(
-                h.content, refmap, vocab, policy=COLLECT_POLICY, known_values=known, provenance=prov
-            )
+            # the assistant's own earlier messages keep their fixed rule phrases ("9 digits", "0-120") literal
+            policy = ASSISTANT_COLLECT_POLICY if h.role == "assistant" else COLLECT_POLICY
+            text = sanitize_text(h.content, refmap, vocab, policy=policy, known_values=known, provenance=prov)
             if h.role == "user":
                 user_tokens.update(m.group(0) for m in TOKEN_RE.finditer(text))
                 text = _with_inline_legend(text, refmap)
@@ -617,7 +691,9 @@ class ChatOrchestrator:
         )
         user_tokens.update(m.group(0) for m in TOKEN_RE.finditer(current))
         pending = pending_fields(state)
-        current = _with_inline_legend(current, refmap, pending)
+        status_now = pv.field_status(state.profile)
+        missing_now = [f for f in pv.FIELDS if status_now[f] != "valid"] if state.phase == "collect" else None
+        current = _with_inline_legend(current, refmap, pending, missing_now)
 
         current_tokens = {m.group(0) for m in TOKEN_RE.finditer(current)}
         order_map: dict[str, str] = {}
@@ -779,9 +855,33 @@ class ChatOrchestrator:
         return re.sub(r"[ \t]{2,}", " ", text).strip()
 
     # ------------------------------------------------------------------ Q&A
+    async def fetch_gateway_mode(self) -> str | None:
+        """The Gateway's configured mode from its config-only /ready endpoint (never a billed provider call)."""
+        try:
+            mode = (await self.gateway.get_json("/ready")).get("mode")
+        except Exception:  # unreachable / not ready yet: unknown, the post-embedding check still applies
+            return None
+        if mode in ("mock", "live"):
+            self.gateway_mode = mode
+            return mode
+        return None
+
+    def _mode_mismatch(self, gateway_mode: str | None) -> ServiceError | None:
+        if self.index is None or gateway_mode is None or gateway_mode == self.index.mode:
+            return None
+        return ServiceError(
+            ErrorCode.INDEX_MODE_MISMATCH,
+            f"index built in {self.index.mode} mode but gateway is {gateway_mode}; "
+            "set KNOWLEDGE_INDEX_DIR to the matching index and restart chat",
+        )
+
     async def _qa_turn(self, state: ChatState, message: str, locale: str) -> tuple[str, list[SourceRef]]:
         if self.index is None:
             raise ServiceError(ErrorCode.INDEX_MISSING, "knowledge index not built")
+        # Fail fast BEFORE the billed query embedding when the index cannot match the Gateway's embedding space.
+        err = self._mode_mismatch(self.gateway_mode or await self.fetch_gateway_mode())
+        if err:
+            raise err
         hmo, tier = state.profile.hmo, state.profile.tier
         assert hmo and tier  # guaranteed by normalize_state (confirmed, complete profile)
         refmap = RefMap()
@@ -905,11 +1005,10 @@ class ChatOrchestrator:
             return []
         self._origin_guard(query, refmap, state)
         emb = await self.gateway.embed(EmbeddingRequest(purpose=EmbeddingPurpose.QUERY, inputs=[query]))
-        if emb.mode != self.index.mode:
-            raise ServiceError(
-                ErrorCode.INDEX_MISSING,
-                f"index built in {self.index.mode} mode but gateway is {emb.mode}; rebuild index",
-            )
+        self.gateway_mode = emb.mode
+        err = self._mode_mismatch(emb.mode)
+        if err:
+            raise err
         threshold = self.s.rag_threshold_live if emb.mode == "live" else self.s.rag_threshold_mock
         hits = self.index.search(
             emb.vectors[0], hmo=hmo, tier=tier, top_k=self.s.rag_top_k, threshold=threshold
@@ -1018,17 +1117,26 @@ class ChatOrchestrator:
     async def _call(self, req: GatewayChatRequest, refmap: RefMap, state: ChatState):
         self._origin_guard(req, refmap, state)
         resp = await self.gateway.chat(req)
-        self.mode = resp.mode
+        self.mode = self.gateway_mode = resp.mode
         return resp
 
     @staticmethod
     def _restore_reply(text: str, refmap: RefMap) -> str:
-        """Restore this request's refs for display to the same user; drop unknown/forged tokens."""
+        """Restore this request's refs for display to the same user; drop unknown/forged tokens.
+
+        A reference placed directly before a digit-count unit ("must be [[D1]] digits") is a count, not a value: an
+        identifier is never printed there (the model copied the ID reference into the rule); its digit count is."""
 
         def sub(m: re.Match[str]) -> str:
+            unit = m.group("unit") or ""
             try:
-                return refmap.get(m.group(0)).original
+                entry = refmap.get(m.group(0)[: len(m.group(0)) - len(unit)])
             except UnknownRefError:
-                return ""
+                return unit.lstrip()
+            if unit and entry.kind.value == "D":
+                digits = sum(c.isdigit() for c in entry.original)
+                if digits > 2:  # a count has 1-2 digits; never print an identifier as a count
+                    return f"{digits}{unit}"
+            return entry.original + unit
 
-        return TOKEN_RE.sub(sub, text).strip()
+        return RESTORE_RE.sub(sub, text).strip()

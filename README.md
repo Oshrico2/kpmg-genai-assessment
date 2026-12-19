@@ -83,8 +83,10 @@ docker compose up --build         # UI http://localhost:8501 (ports bound to 127
 3. Bounded live preflight (≤ 5 calls, synthetic inputs): see [docs/LIVE_PREFLIGHT.md](docs/LIVE_PREFLIGHT.md).
 4. Build the live index once (22 embedding calls), with the Gateway running in live mode:
    `python -m knowledge.build_index --live --confirm-live --out knowledge/index_live`. It is reused until sources,
-   parser or deployment change; start Chat with `KNOWLEDGE_INDEX_DIR=knowledge/index_live`. (A mock index and a live
-   gateway are refused as a mismatch.)
+   parser or deployment change. With `KNOWLEDGE_INDEX_DIR` unset, Chat follows `AI_MODE` (live → `knowledge/index_live`);
+   restart Chat after changing either. `make verify-index` checks offline what Chat will load. A mock index with a live
+   gateway is refused with `INDEX_MODE_MISMATCH` before any billed embedding call, and `/ready` shows `degraded`.
+   (Docker Compose: `KNOWLEDGE_INDEX_HOST_DIR=./knowledge/index_live`.)
 5. `make run` — the UI banner switches to **LIVE**. There is no silent fallback to mock.
 
 **Measured live results** (owner-approved capped runs, see [docs/EVALUATION.md](docs/EVALUATION.md)): extraction exact

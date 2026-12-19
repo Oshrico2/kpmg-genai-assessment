@@ -85,6 +85,9 @@ AFFIRM = {
 }
 
 
+SMALL_TALK_RE = re.compile(r"מה\s+שלומ|מה\s+נשמע|how\s+are\s+you|how\s*'?s\s+it\s+going", re.IGNORECASE)
+
+
 def _context(messages: list[Message]) -> dict[str, Any]:
     for m in messages:
         if m.role == "system" and m.content and m.content.startswith("CONTEXT_JSON:"):
@@ -165,7 +168,16 @@ class MockProvider:
                 finish_reason="tool_calls",
             )
         missing = [f for f, st in ctx.get("field_status", {}).items() if st != "valid"]
-        return ChatResult(content=self._ask(missing, [], locale), finish_reason="stop")
+        ask = self._ask(missing, [], locale)
+        if SMALL_TALK_RE.search(
+            text.split("\n(references:", 1)[0]
+        ):  # answer small talk first (prompt v4 rule)
+            ask = (
+                "שלום! אני בסדר, תודה ששאלת. "
+                if locale == "he"
+                else "Hi! I'm doing well, thanks for asking. "
+            ) + ask
+        return ChatResult(content=ask, finish_reason="stop")
 
     def _parse_fields(self, text: str, ctx: dict[str, Any]) -> dict[str, str]:
         """Imitates a careful model: labelled values by their cue, unlabelled ones by the order of the question it

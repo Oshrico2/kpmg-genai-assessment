@@ -44,6 +44,16 @@ def create_app(settings: ChatSettings | None = None, gateway: GatewayClient | No
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        if index is not None:  # config-only check; the Gateway may not be up yet (then /ready reports later)
+            gw_mode = await orch.fetch_gateway_mode()
+            if gw_mode is not None and gw_mode != index.mode:
+                log_event(
+                    logger,
+                    "index_mode_mismatch",
+                    logging.WARNING,
+                    mode=gw_mode,
+                    reason="KNOWLEDGE_INDEX_DIR points to an index built for the other AI mode",
+                )
         yield
         await gw.aclose()
 
@@ -65,8 +75,12 @@ def create_app(settings: ChatSettings | None = None, gateway: GatewayClient | No
 
     @app.get("/ready")
     async def ready():
+        gw_mode = await orch.fetch_gateway_mode()  # config-only Gateway endpoint, never billed
+        matches = None if (index is None or gw_mode is None) else gw_mode == index.mode
         return {
-            "status": "ready" if index is not None else "degraded",
+            "status": "ready" if index is not None and matches is not False else "degraded",
+            "gateway_mode": gw_mode,
+            "index_matches_gateway": matches,
             "index": None
             if index is None
             else {

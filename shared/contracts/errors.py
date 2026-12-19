@@ -25,6 +25,7 @@ class ErrorCode(StrEnum):
     LIVE_DISABLED = "LIVE_DISABLED"
     NOT_CONFIGURED = "NOT_CONFIGURED"
     INDEX_MISSING = "INDEX_MISSING"
+    INDEX_MODE_MISMATCH = "INDEX_MODE_MISMATCH"
     NO_EVIDENCE = "NO_EVIDENCE"
     UNAUTHORIZED = "UNAUTHORIZED"
     INTERNAL_ERROR = "INTERNAL_ERROR"
@@ -48,6 +49,7 @@ HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.LIVE_DISABLED: 503,
     ErrorCode.NOT_CONFIGURED: 503,
     ErrorCode.INDEX_MISSING: 503,
+    ErrorCode.INDEX_MODE_MISMATCH: 503,
     ErrorCode.NO_EVIDENCE: 404,
     ErrorCode.UNAUTHORIZED: 401,
     ErrorCode.INTERNAL_ERROR: 500,
@@ -106,6 +108,12 @@ MESSAGES: dict[ErrorCode, dict[str, str]] = {
     ErrorCode.INDEX_MISSING: {
         "en": "The knowledge index is missing. Build it first (see README).",
         "he": "אינדקס הידע חסר. יש לבנות אותו (ראו README).",
+    },
+    ErrorCode.INDEX_MODE_MISMATCH: {
+        "en": "The knowledge index was built for a different AI mode (mock vs live). Restart the Chat service with "
+        "KNOWLEDGE_INDEX_DIR pointing to the matching index (see README).",
+        "he": "אינדקס הידע נבנה למצב AI אחר (mock מול live). יש להפעיל מחדש את שירות הצ׳אט עם KNOWLEDGE_INDEX_DIR "
+        "שמצביע על האינדקס המתאים (ראו README).",
     },
     ErrorCode.NO_EVIDENCE: {"en": "No supporting information was found.", "he": "לא נמצא מידע תומך."},
     ErrorCode.UNAUTHORIZED: {"en": "Unauthorized.", "he": "אין הרשאה."},

@@ -104,3 +104,32 @@ def test_reset_and_rendering_is_escaped(browser, services):
     f.click('[data-testid="reset"]')
     assert f.locator('[data-testid="msg-user"]').count() == 0 and phase(f) == "collect"
     ctx.close()
+
+
+def test_each_correction_in_review_updates_the_displayed_card(browser, services):
+    """Manual-testing finding: individual corrections must change the read-only review card (one at a time)."""
+    ctx, _page, f = open_chat(browser, services)
+    say(f, "Hi, my name is Dana Rosenfeld, female, 41 years old")
+    say(f, "ID 000000018, Maccabi gold, card number 012345678")
+    assert phase(f) == "review"
+    corrections = [
+        ("Actually I'm 42", "review-age", "42"),
+        ("My last name is actually Shalev", "review-lastName", "Shalev"),
+        ("My tier is actually silver", "review-tier"),
+        ("My card number is actually 111222333", "review-cardNumber", "111222333"),
+        ("Sorry, my HMO is Clalit", "review-hmo"),
+    ]
+    before = {}
+    for item in corrections:
+        msg, testid = item[0], item[1]
+        before[testid] = f.inner_text(f'[data-testid="{testid}"]')
+        say(f, msg)
+        assert phase(f) == "review" and f.is_visible('[data-testid="review-card"]')
+        shown = f.inner_text(f'[data-testid="{testid}"]')
+        assert shown != before[testid]
+        if len(item) == 3:
+            assert shown == item[2]
+    # earlier corrections survive later ones
+    assert f.inner_text('[data-testid="review-age"]') == "42"
+    assert f.inner_text('[data-testid="review-lastName"]') == "Shalev"
+    ctx.close()
