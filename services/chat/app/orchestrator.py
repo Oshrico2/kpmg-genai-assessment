@@ -32,6 +32,7 @@ from shared.contracts.chat import (
     ChatState,
     HistoryItem,
     PresentationEvent,
+    Profile,
     SourceRef,
 )
 from shared.contracts.errors import ErrorCode, ServiceError
@@ -271,8 +272,13 @@ def unapplied_user_values(
     state: ChatState,
     pending: list[str] | None = None,
     order_map: dict[str, str] | None = None,
+    baseline: Profile | None = None,
 ) -> str | None:
     """Deterministic validation after a collection turn.
+
+    ``baseline`` is the profile at the START of the turn: what the user's message answers is judged against it (the
+    model may already have stored a wrong mapping this turn, e.g. both names as the last name); whether a value is
+    still unstored is judged against the current profile.
 
     Detects values the user gave in the latest (sanitized) message that pass validation but were NOT stored:
     - labelled values: HMO / tier / gender words, an age with an age cue, ID / card with their cue, names after a name
@@ -423,7 +429,8 @@ def unapplied_user_values(
         i += 1
 
     # Unlabelled answers, resolved by the order of the assistant's previous question (one-to-one only).
-    status = pv.field_status(state.profile)
+    base = baseline or state.profile
+    status = pv.field_status(base)
     p9 = [f for f in pending if f in ("idNumber", "cardNumber") and f not in found]
     pairs = list(zip(p9, unlabelled9, strict=False)) if unlabelled9 and len(unlabelled9) == len(p9) else []
     # all-or-nothing: if any value fails its field's validation (e.g. the user answered in a different order and the
@@ -454,7 +461,7 @@ def unapplied_user_values(
         ):
             found.setdefault("age", set()).add(unlabelled_small[0])
     pn = [f for f in pending if f in ("firstName", "lastName") and f not in found]
-    p = state.profile
+    p = base
     words = [refmap.get(t).original.strip() for t in word_refs]
     stored = {v for v in (p.firstName, p.lastName) if v}
     if (
@@ -498,6 +505,11 @@ def unapplied_user_values(
                 continue
         lines.append(f"- {field_name}: {value}")
     for tok in ambiguous9:
+        if "".join(c for c in refmap.get(tok).original if c.isdigit()) in (
+            state.profile.idNumber,
+            state.profile.cardNumber,
+        ):
+            continue  # the model already stored it this turn
         lines.append(
             f"- idNumber or cardNumber: {tok} (an unlabelled 9-digit number; both are still missing). Store it if "
             "the conversation makes clear which one it is; otherwise ask the user whether it is the ID or the card "
@@ -697,6 +709,7 @@ class ChatOrchestrator:
 
         current_tokens = {m.group(0) for m in TOKEN_RE.finditer(current)}
         order_map: dict[str, str] = {}
+        baseline = state.profile.model_copy()
         unapplied_user_values(current, refmap, state, pending, order_map)  # bare answers -> asked fields
         ctx = TurnContext(
             state=state,
@@ -749,7 +762,11 @@ class ChatOrchestrator:
             )
             resp = await self._call(req, refmap, state)
             if not resp.tool_calls:
-                note = None if guard_used else unapplied_user_values(current, refmap, state, pending)
+                note = (
+                    None
+                    if guard_used
+                    else unapplied_user_values(current, refmap, state, pending, baseline=baseline)
+                )
                 if note:
                     # Deterministic validation: a labelled, valid 9-digit identifier in the latest message was not
                     # stored. Give the model ONE more round with the exact finding (it still makes the update).

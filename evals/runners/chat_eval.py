@@ -432,11 +432,12 @@ def canary_leaks(payloads: list[str], canaries: list[str]) -> int:
     )
 
 
-async def manual_suite(chat, ckpt: Checkpoint, pause_s: float = 0.0) -> dict:
+async def manual_suite(chat, ckpt: Checkpoint, pause_s: float = 0.0, cases: list[dict] | None = None) -> dict:
     """Owner's round-8 manual live-testing failures, replayed with synthetic identities (priority order)."""
     rows = []
+    cases = cases if cases is not None else MANUAL_CASES
     CountingGateway.payloads.clear()
-    for case in MANUAL_CASES:
+    for case in cases:
         state, replies, error = json.loads(json.dumps(case["state"])), [], None
         for msg in case["turns"]:
             code, body = await _post(chat, {"state": state, "message": msg, "locale": case["locale"]})
@@ -460,7 +461,7 @@ async def manual_suite(chat, ckpt: Checkpoint, pause_s: float = 0.0) -> dict:
     return {
         "cases": rows,
         "executed": len(rows),
-        "defined": len(MANUAL_CASES),
+        "defined": len(cases),
         "passed": sum(r["passed"] for r in rows),
         "by_kind": by_kind,
         "names_duplicated": sum(r["names_duplicated"] for r in rows),
@@ -517,7 +518,13 @@ async def run(args) -> dict:
     }
     if args.suite == "manual":
         CountingGateway.suite = "manual"
-        report["manual"] = await manual_suite(chat, ckpt, pause_s=args.pause)
+        cases = None
+        if args.case:  # focused re-test of one scenario, repeated
+            base = [c for c in MANUAL_CASES if c["id"] == args.case]
+            if not base:
+                raise SystemExit(f"unknown manual case {args.case}")
+            cases = [{**base[0], "id": f"{args.case}#{i + 1}"} for i in range(args.repeat)]
+        report["manual"] = await manual_suite(chat, ckpt, pause_s=args.pause, cases=cases)
         report["usage_by_suite"] = CountingGateway.usage
         report["duration_s"] = round(time.perf_counter() - t0, 2)
         await chat.aclose()
@@ -609,7 +616,7 @@ def main() -> None:
     if a.suite == "context":
         name = f"chat_context_{report['mode']}"
     if a.suite == "manual":
-        name = f"chat_manual_{report['mode']}"
+        name = f"chat_manual_{report['mode']}" + (f"_{a.case}_x{a.repeat}" if a.case else "")
     (out / f"{name}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     if a.suite == "manual":
         c = report["manual"]

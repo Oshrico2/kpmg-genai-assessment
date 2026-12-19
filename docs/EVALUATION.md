@@ -6,6 +6,39 @@
 > documents and the supplied assignment examples only. Small samples: read them as evidence of behavior, not as
 > statistically robust accuracy.
 
+## Manual live-testing replay (round 8 — names, bare answers, rule-text PII, small talk)
+
+The owner's manual live conversation (prompt v3) showed: the user's ID printed inside the card digit-count rule;
+bare ages missed; first and last name both set to the full name; a bare ID ignored; robotic replies and an ignored
+greeting; Q&A "index missing" (a mock index loaded next to the live Gateway). Root causes and fixes: AI_DESIGN.md →
+"Conversation context & partial updates" items 8–12; index: ARCHITECTURE.md failure table. The scenarios replay
+that conversation with **synthetic identities only** (`evals/fixtures/chat_manual_cases.py`, outcome codes only).
+
+| Scenario (`--suite manual`) | Mock | Live (GPT-4o mini + GPT-4o guard round, 1 run) |
+|---|---|---|
+| End-to-end transcript replay, HE (greeting → "name (28)" → ID+gender → HMO/tier/card → name restated in review): all 8 fields, review, greeting answered | pass | **pass** |
+| Names: review restatement repairs first = last = full name; labelled "first … last …" correction; restated name + bare ID when asked for the last name | 3/3 | 2/3 → **3/3** after fix (re-test ×3) |
+| PII: card-rule reply after an earlier "9 digits" message never contains the stored ID | pass | **pass** |
+| Unlabeled: bare age after "מה גילך?"; "clalit 35" when only the HMO was asked; round-7 bare ID+card failures (EN card-then-ID, HE ID-then-card) | 4/4 | **4/4** |
+| Single corrections in review (HE tier, EN age) | 2/2 | **2/2** |
+| Small talk (EN "How are you today?") answered before collecting | pass | **pass** |
+| Duplicated names · unexpectedly changed fields · internal jargon | 0 · 0 · 0 | **0 · 0 · 0** |
+| Synthetic identity values in outgoing Gateway requests (whole-token scan) | 0 / 41 requests | **0 / 51 requests** |
+| Replies narrating internal steps ("בהצלחה", "successfully"; heuristic, not a pass criterion) | 0 | 3 of 16 replies |
+
+Live failure and fix: `he_restated_name_with_bare_id` — asked for the last name while the first name wrongly held both
+words, mini itself stored BOTH words as the last name; the validation guard judged the already-mutated profile (last
+name "valid") and proposed nothing, so first = last. The guard now judges what the message answers against the
+profile at the start of the turn (still-unstored against the current one). Scripted test + live re-test **3/3**
+(bare ID stored or clarified 3/3). The two round-7 bare ID+card failures now pass live. Natural-conversation checks
+are keyword heuristics; narration still occurs in 3 of 16 live replies (prompt rule; no rewriting of model text).
+
+Round-8 live usage: 60 approved; ledger 51 (43 suite + 8 re-test), 118,514 input / 1,681 output tokens, 6 escalations,
+estimated $0.055 (configured unit prices); own Gateway on a separate port with a fresh capped ledger; dry runs on
+the live code path first. Commands: `python -m evals.runners.chat_eval --suite manual [--live --confirm-live]`;
+focused re-test `--case <id> --repeat N`. CI runs the same 12 scenarios against the mock provider
+(`tests/integration/test_chat_live_transcript.py`).
+
 ## Conversation context (round 7 — corrections, reverts, bare answers)
 
 Manual testing (owner) found: review corrections not reliably saved, corrected fields reverting to superseded values,

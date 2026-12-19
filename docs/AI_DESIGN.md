@@ -130,7 +130,9 @@ to superseded values, unrecognized bare answers and leaked hints such as "age (0
    (previously one reference for the whole name, which the model could neither split nor correct); two names answering
    "what is your first name?" while the last name is missing map to first + last name (the guard used to put both into
    firstName); a restated stored name is never proposed for the other name field (it produced first = last = full
-   name); the same two words restated when asked for the last name split a merged first name. A bare 9-digit number
+   name); the same two words restated when asked for the last name split a merged first name. What the message
+   answers is judged against the profile at the START of the turn (live: the model had already stored both names as
+   the last name in the same turn, and the guard saw a "valid" last name). A bare 9-digit number
    while both ID and card are missing is mapped only if exactly one field accepts it (e.g. it fails the ID checksum ->
    card); otherwise the note tells the model it WAS given and to store it from context or ask which one it is.
 12. *Conversation (v4):* small talk is answered briefly and warmly before collecting; related fields are asked

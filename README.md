@@ -92,7 +92,7 @@ docker compose up --build         # UI http://localhost:8501 (ports bound to 127
 **Measured live results** (owner-approved capped runs, see [docs/EVALUATION.md](docs/EVALUATION.md)): extraction exact
 match on answerable fields **0.956 across 15 documents** (precision 0.935, false-fill 4.3%), **0.985 on 3 unseen
 hold-out scans**, blank form fully empty; chat collection 27/27 fields with 4/4 reviews (final suite); retrieval hit@4 1.0 with zero results outside
-the user's HMO/tier; off-topic questions declined; live UI smoke test passed (screenshots in `docs/screenshots/`).
+the user's HMO/tier; manual-testing replay (names, bare answers, rule-text PII, small talk) 11/12 live, the failed case 3/3 after its fix, 0 identity values in 51 outgoing requests; off-topic questions declined; live UI smoke test passed (screenshots in `docs/screenshots/`).
 
 ## Assignment data
 

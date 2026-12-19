@@ -59,7 +59,7 @@ ZIP `Home-Assignment-GenAI-KPMG-caf77ef…zip` (project root, git-ignored); read
   Follow-up for the 2 bare ID+card failures (order note, order-mismatch rejection, guard round on GPT-4o): mock-
   verified, live re-test pending approval.
 
-- 2026-12-19 round 8 (no live calls; owner's manual live testing): (1) the user's ID was restored into the card
+- 2026-12-19 round 8 (owner's manual live testing; then approved 60 live calls, used 51): (1) the user's ID was restored into the card
   digit-count rule — the assistant's own "9 digits" was masked into references and the model copied the ID reference;
   rule phrases now stay literal in assistant history and restoration never prints an identifier as a count;
   (2) bare ages missed — "מה גילך" / "כמה אתה בן" / request sentences / "גילי" now recognized, bare small number = age
@@ -73,12 +73,15 @@ ZIP `Home-Assignment-GenAI-KPMG-caf77ef…zip` (project root, git-ignored); read
   mapped a full-name answer to firstName and proposed the (single-reference) stored name as lastName. Fixed: one
   reference per word of a known name, full-name → first + last mapping, restated names excluded, ambiguous bare
   9-digit flagged (store from context or ask); prompt `collect_user_v4` (small talk, grouped questions, natural
-  acknowledgements). Transcript replay (synthetic identities) 8 tests; mutation-checked. 262 tests + 6 E2E pass.
-  Live re-test pending approval.
+  acknowledgements); greeting words ("מה שלומך") were masked into references - now allowlisted.
+  Live (approved 60, used 51): new `--suite manual` replay 11/12 → guard now judges against the start-of-turn
+  profile (model had stored both names as the last name) → re-test 3/3; transcript replay, names, card-rule PII,
+  bare ages, round-7 bare ID+card cases, corrections, small talk all pass live; 0 duplicated names, 0 reverted
+  fields, 0 jargon, 0 identity values in 51 outgoing requests; narration heuristic 3/16 replies.
 
 ## CI
 Latest run before live work: lint-test ✅, e2e ✅, docker ✅ (GitHub Actions).
 
 ## Next (needs a new approval)
-Live re-test of the round-7 bare-answer follow-up and the round-8 fixes (≈ 40–60 calls); repeat the live chat suite for reliability statistics
+Repeat the manual and context suites for reliability statistics (≈ 50 + 80 calls); repeat the live chat suite for reliability statistics
 (≈ 40 calls per run).

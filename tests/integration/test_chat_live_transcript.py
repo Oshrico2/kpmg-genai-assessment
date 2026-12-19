@@ -184,3 +184,25 @@ async def test_manual_suite_scenarios_mock(chat, capture, case):
 def test_canary_scan_detects_leaks():
     assert canary_leaks(['{"content": "hi ודנה, ID 000000018"}'], ["דנה", "000000018", "לוי"]) == 2
     assert canary_leaks(['{"content": "[[W1_ab12]] לעידוד"}'], ["עידו"]) == 0  # substring of a public word
+
+
+async def test_model_puts_full_name_into_last_name_then_guard_splits(chat, monkeypatch):
+    """Live round-8 failure: asked for the last name with a merged first name, the model itself stored BOTH words as
+    the last name; the guard judged the mutated profile (last name "valid") and proposed nothing -> first == last."""
+    model = make_model()
+
+    def fake(self, request):
+        last = request.messages[-1]
+        if last.role == "user":
+            words = re.findall(r"\[\[W\d+_[a-z0-9]{4}\]\]", last.content.split("\n(references:")[0])
+            return call({"lastName": " ".join(words)}, "m1")
+        return model(self, request)
+
+    monkeypatch.setattr(mock_mod.MockProvider, "_collect", fake)
+    state = collect_state(
+        "he", {"firstName": FULL, "age": 28}, [*GREETING, (f"{FULL} (28)", "תודה! מה שם המשפחה שלך?")]
+    )
+    code, body = await turn(chat, state, f"אני {FULL} בן 28\n000000018", locale="he")
+    assert code == 200, body
+    p = body["state"]["profile"]
+    assert (p["firstName"], p["lastName"]) == (FIRST, LAST)
