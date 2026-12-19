@@ -16,6 +16,62 @@ from pathlib import Path
 import numpy as np
 
 from shared.contracts.errors import ErrorCode, ServiceError
+from shared.privacy.vocabulary import stem_he
+
+HE = "֐-׿"
+# words that do not identify a service on their own (removed from English match keys)
+_EN_GENERIC = {"treatment", "treatments", "therapy", "services", "service", "care", "course", "and"}
+MAX_EXPANSIONS = 3
+
+
+def _he_word_pattern(word: str) -> str:
+    """A Hebrew word by its light stem: optional 1-2 prefix letters, then the stem, then any suffix ("טיפולי" ~ "טיפול")."""
+    stem = stem_he(word) if len(word) >= 4 else word
+    return rf"(?<![{HE}])[והבלמשכ]{{0,2}}{re.escape(stem)}[{HE}]*"
+
+
+def _en_key_pattern(words: list[str]) -> str:
+    return r"\b" + r"\s+".join(re.escape(w) + r"(?:s|es)?" for w in words) + r"\b"
+
+
+def build_service_lexicon(records: list[dict]) -> list[tuple[re.Pattern[str], str]]:
+    """(pattern, canonical bilingual label) per KB service, from the KB's own names and English labels.
+
+    Live evidence (ADA-002, 1 batched diagnostic request): the short Hebrew name "טיפולי שורש" lands near alternative-
+    medicine "treatments" (root-canal record rank 13-21 for every Hebrew phrasing); "טיפולי שורש (Root canal treatment)"
+    ranks it 1st (0.912). Labels are public KB text - no user data is added to a query."""
+    seen: dict[str, str] = {}
+    for r in records:
+        if r.get("kind") != "benefit" or r["service"] in seen:
+            continue
+        seen[r["service"]] = f"{r['service']} ({r.get('service_en', '')}) | {r['category']}"
+    en_of = {
+        svc: next((r.get("service_en", "") for r in records if r.get("service") == svc), "") for svc in seen
+    }
+    en_words = {svc: set(re.findall(r"[a-z']+", en.lower())) for svc, en in en_of.items()}
+    lexicon: list[tuple[re.Pattern[str], str]] = []
+    for service, label in seen.items():
+        en = en_of[service]
+        he_keys = {service.split("(")[0].strip()} | set(re.findall(r"\(([^)]+)\)", service))
+        alts = [p for p in re.split(r"[(),]", en) if p.strip()]
+        en_keys: set[tuple[str, ...]] = set()
+        for part in [alts[0], *alts[1:]] if alts else []:
+            full = [w for w in re.findall(r"[a-z']+", part.lower()) if w == "and" or w not in _EN_GENERIC]
+            if len(full) > 1:
+                en_keys.add(tuple(full))  # the whole phrase ("pregnancy and childbirth")
+            for sub in re.split(r"\s+and\s+", part.strip().lower()):
+                words = [w for w in re.findall(r"[a-z']+", sub) if w not in _EN_GENERIC]
+                # a single word shared with another service's name ("pregnancy", "vision") identifies nothing
+                if len(words) == 1 and any(
+                    words[0] in ws for other, ws in en_words.items() if other != service
+                ):
+                    continue
+                if words:
+                    en_keys.add(tuple(words))
+        parts = [r"\s+".join(_he_word_pattern(w) for w in k.split()) for k in he_keys if k]
+        parts += [_en_key_pattern(list(k)) for k in en_keys]
+        lexicon.append((re.compile("|".join(parts), re.IGNORECASE), label))
+    return lexicon
 
 
 @dataclass(frozen=True)
@@ -41,6 +97,12 @@ class KnowledgeIndex:
         self.vocabulary = frozenset(
             w.lower() for r in self.records for w in re.findall(r"[A-Za-z֐-׿]{2,}", r["text"])
         )
+        self.service_lexicon = build_service_lexicon(self.records)
+
+    def expand_query(self, query: str) -> str:
+        """Append the canonical bilingual label of every KB service the query names (at most 3)."""
+        labels = [label for pattern, label in self.service_lexicon if pattern.search(query)]
+        return query if not labels else f"{query} | " + " | ".join(labels[:MAX_EXPANSIONS])
 
     @property
     def mode(self) -> str:

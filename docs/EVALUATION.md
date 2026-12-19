@@ -6,32 +6,64 @@
 > documents and the supplied assignment examples only. Small samples: read them as evidence of behavior, not as
 > statistically robust accuracy.
 
-## Follow-up and ambiguous Q&A questions (round 9 — context-aware retrieval)
+## Follow-up and ambiguous Q&A questions (round 9 — context-aware retrieval, live-validated)
 
 Owner's manual RAG test (Maccabi silver): "ומה לגבי טיפולי שורש?" was answered "not available", while the explicit
-question returned the 40% root-canal discount. Metrics of that session: every Q&A turn retrieved 4 sources above the
-threshold, i.e. the right record was simply not among them. Root cause: short questions were embedded together with
-the previous question (single query), so the previous topic crowded the newly named service out of the top-4. Fix:
-AI_DESIGN.md → Part 2 "Context-aware query rewriting".
+question returned the 40% root-canal discount. Session metrics: every Q&A turn retrieved 4 sources above the
+threshold — the right record was not among them. Two causes, the second found only with real embeddings:
+1. short questions were embedded *together with* the previous question (the old topic crowded the new one out);
+2. **ADA-002 embeds short Hebrew service names poorly**: "טיפולי שורש" ("root treatments") lands near alternative-
+   medicine "treatments" — the root-canal record ranks **13–30 for every Hebrew phrasing**, old or rewritten query
+   (one batched diagnostic request, 26 variants); with the KB's own bilingual label ("טיפולי שורש (Root canal
+   treatment)") it ranks **1st (cosine 0.912)**. English phrasings were already rank 1.
+Fixes (AI_DESIGN.md → Part 2): context-aware query rewriting + **KB-grounded query expansion** (a named service gets
+its canonical bilingual KB label and category appended; public KB text only, 36 services, 0 cross-matches).
 
-| Set (`evals/fixtures/chat_followup_cases.py`, `--suite followup`) | Cases | Mock, supplied KB | Mock, synthetic KB (CI) |
+Set: `evals/fixtures/chat_followup_cases.py` — 22 HE/EN cases: follow-ups naming another service (the reported
+failure), paraphrases, topic-less and pronoun follow-ups, topic changes, HMO/tier isolation (same follow-up for
+another plan; questions about another tier/HMO), ambiguous without context, off-topic follow-ups, explicit control.
+
+**Retrieval ranking — live ADA-002, all 22 cases, same index and HMO/tier filter** (expected record among the
+sources given to the model; MRR over the 18 cases with an expected record):
+
+| Query construction | In sources | First source | MRR |
 |---|---|---|---|
-| Follow-up naming another service (the reported failure; HE ×2, EN ×2) | 4 | **4/4** | **4/4** |
-| Topic-less follow-ups ("וכמה טיפולים מגיעים לי בשנה?", "what does it include?") | 2 | **2/2** | **2/2** |
-| Pronoun-only follow-ups ("ומה כולל את זה?", "is that every year?") | 2 | **2/2** | **2/2** |
-| Other tier / other HMO follow-ups (sources stay in the user's HMO/tier) | 2 | **2/2** | **2/2** |
-| Off-topic follow-ups (weather, flight, flu vaccine): no evidence borrowed from the previous topic | 3 | **3/3** | **3/3** |
-| Self-contained control question | 1 | **1/1** | **1/1** |
-| Results outside the user's HMO/tier | — | **0** | **0** |
+| Legacy (previous question prepended to questions < 6 words) | 11/18 | — | 0.509 |
+| Context-aware rewrite only | 11/18 | — | 0.556 |
+| **Rewrite + KB-grounded expansion (shipped)** | **18/18** | **18/18** | **1.000** |
+| Results outside the user's HMO/tier (all variants) | **0** | | |
 
-A case passes when the expected record is retrieved AND cited in the end-to-end answer (stateless API, confirmed QA
-state). Ablation on the same index/filter: the legacy query retrieves 13/14 in the lexical mock space, but the
-expected record sits at **rank 4 → 1** for the "new service" follow-ups after an unrelated question (rank 2 → 1 for
-EN glasses) — at the edge of the top-4 that the live ADA space (compressed cosines) crosses; and the legacy query lent
-dental evidence to the off-topic weather follow-up. Existing suites unchanged: retrieval hit@1/hit@4 1.0/1.0, 0
-wrong-scope, off-topic no-evidence 1.0 (mock); collection, context 25/25, manual 12/12. **Live not yet run** (needs
-approval): `python -m evals.runners.chat_eval --suite followup --live --confirm-live --index-dir knowledge/index_live`
-(≈ 14 retrieval embeddings + ≈ 70 end-to-end calls; `--pause` for rate limits).
+Every Hebrew root-canal case moved from rank 13–30 (legacy) / not retrieved (rewrite only) to **rank 1**: after
+fillings 21→1, after eye exams 25→1, "ומה עם…" 24→1, "ובטיפולי שורש כמה הנחה?" 30→1, "ומה כולל את זה?" 13→1, same
+follow-up for Meuhedet gold 16→1 (that plan's record), "ומה במסלול זהב?" 13→1 (still the user's silver record);
+"ומה לגבי שיאצו?" 3→1, acupuncture "how many" 2→1, explicit control 3→1. English cases stayed at rank 1.
+
+**End-to-end answers — live GPT-4o mini** (stateless API, confirmed QA state; the earlier turn given as history):
+
+| Run | Passed | Cites expected record | Expected number in answer | Cited outside HMO/tier |
+|---|---|---|---|---|
+| 1 — before KB expansion (all 22; original criteria) | 12/22 (EN 8/9, HE 4/13) | 14/22 | 8/17 (all numbers) | **0** |
+| 2 — after KB expansion (the 10 failed/affected cases) | **7/10** | **8/10** (every root-canal case) | 6/9 any · 5/9 all | **0** |
+
+Run-2 misses, all with the right record retrieved at rank 1: "ומה כולל את זה?" cites the right record and describes
+what is included but omits the 40% (the number check does not fit "what does it include?"); "ומה במסלול זהב?" and
+"and at Maccabi?" — the model declined to discuss the other plan (no leak) but did not restate the user's own plan as
+`qa_v2` asks (no citation). Off-topic follow-ups: no contextual query was added (3/3); in ADA space the Hebrew
+off-topic questions still retrieve some records by themselves (in/out-of-scope score overlap, documented in the
+calibration; legacy identical) and the model cited none of them. Ambiguous "כמה הנחה מגיעה לי?": no wrong-scope
+evidence, but the model answered from 2 sources instead of asking which service (clarification heuristic: no).
+**Criteria changed after run 1** (stated, not hidden): number check = any number of the expected record (a "how many"
+answer quotes only the count; all-numbers reported alongside); off-topic "no borrowed evidence" = no contextual query
+(standalone retrievals reported separately).
+
+**Token usage** (live): per answered question ≈ **1,916 input / 43 output tokens, 1.2 chat + 1.2 embedding calls**
+(one embedding request carries both queries; the extra 0.2 = the model's own `search_medical_services` calls); the
+22-case retrieval ablation costs 1–2 batched embedding requests (1,355 / 3,222 input tokens). Budget: 85 approved,
+**82 used** (run 1: 55; diagnosis: 1; re-test: 26), estimated $0.010; own Gateway with a fresh capped ledger.
+Mock (CI): 22/22 on the supplied and the synthetic KB; the lexical mock space does not reproduce the ADA Hebrew
+weakness (legacy 21/22 there) — the live ablation above is the evidence. Commands:
+`python -m evals.runners.chat_eval --suite followup [--real-kb | --live --confirm-live --index-dir knowledge/index_live]`
+(`--case id1,id2` re-runs selected answers; the ablation always covers all cases).
 
 ## Manual live-testing replay (round 8 — names, bare answers, rule-text PII, small talk)
 

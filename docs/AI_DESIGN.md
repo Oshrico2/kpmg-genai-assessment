@@ -172,7 +172,15 @@ repeated protocol errors → one escalation (`tool_protocol_error`).
   safeguard: if the current question's topic words do not occur in the knowledge base ("ומה לגבי מזג האוויר מחר?",
   "האם חיסון שפעת כלול?"), no contextual query is added, so the previous topic never lends it evidence. Both queries
   go in ONE embedding request; each search uses the same HMO/tier filter and threshold; `merge_hits` keeps the primary
-  query's top-3 first, then the contextual additions (≤ 6 sources). Prompt `qa_v2`: interpret follow-ups, check the
+  query's top-3 first, then the contextual additions (≤ 6 sources).
+- **KB-grounded query expansion (round 9, live finding):** ADA-002 embeds short Hebrew service names poorly ("טיפולי
+  שורש" lands near alternative-medicine "treatments": root-canal record rank 13–30 for every Hebrew phrasing). Every
+  query that names a KB service (Hebrew name by light stem with optional prefixes, English label/aliases with plurals)
+  gets that service's canonical bilingual KB label and category appended ("… | טיפולי שורש (Root canal treatment) |
+  מרפאות שיניים"); built from the read-only records (36 services, 0 cross-matches; ambiguous single English words such
+  as "pregnancy" are not keys), applied in `_retrieve` to every query including the model's own tool searches. Only
+  public KB text is added; off-topic, ambiguous and plan-only questions are never expanded. Live: expected record first
+  in 18/18 cases (legacy 11/18 in the sources). Prompt `qa_v2`: interpret follow-ups, check the
   sources under any name and call `search_medical_services` before saying a named service is unavailable, clarify
   genuinely ambiguous questions, answer other-HMO/tier questions for the user's own plan only.
 - **Answer validation:** cited ids ⊆ provided sources; every number/percentage in the answer must appear in the cited

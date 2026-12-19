@@ -85,11 +85,18 @@ ZIP `Home-Assignment-GenAI-KPMG-caf77ef…zip` (project root, git-ignored); read
   rewriting (standalone lead-stripped query + contextual query for follow-ups, one embedding request, primary hits
   first, off-topic follow-ups never get the previous topic), prompt `qa_v2`. New HE/EN follow-up/ambiguous eval
   (14 cases) 14/14 mock on both KBs; ablation rank 4 → 1; HMO/tier filter and out-of-scope safeguards unchanged
-  (0 wrong-scope, OOS 1.0). Mutation check: legacy query fails 3 integration tests. Live run pending approval.
+  (0 wrong-scope, OOS 1.0). Mutation check: legacy query fails 3 integration tests.
+  Live (approved 85, used 82): 22-case suite 12/22 — English fine, Hebrew root-canal cases failed (rank 13–30 for
+  EVERY Hebrew phrasing, old or rewritten). One batched diagnostic request: ADA-002 embeds short Hebrew service names
+  poorly; with the KB's bilingual label rank 1. Fix: KB-grounded query expansion. Live re-test: expected record first
+  in 18/18 (legacy 11/18 in sources, MRR 0.509 → 1.0), 0 wrong-scope; answers 7/10 on the re-tested cases (every
+  root-canal case cites it with the 40%); misses: other-plan questions declined without restating the user's plan,
+  "what does it include" without the percentage. ≈ 1,916 in / 43 out tokens per answered question.
 
 ## CI
 Latest run before live work: lint-test ✅, e2e ✅, docker ✅ (GitHub Actions).
 
 ## Next (needs a new approval)
-Repeat the manual and context suites for reliability statistics (≈ 50 + 80 calls); repeat the live chat suite for reliability statistics
+Repeat the manual, context and follow-up suites for reliability statistics (≈ 50 + 80 + 55 calls); `qa_v2` other-plan
+answers should restate the user's own plan (prompt tweak, needs a live check); repeat the live chat suite for reliability statistics
 (≈ 40 calls per run).

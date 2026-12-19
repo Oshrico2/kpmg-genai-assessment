@@ -141,3 +141,56 @@ async def test_off_topic_follow_up_gets_no_evidence(chat_app_client, capture):
     assert b2["sources"] == []
     embeds = [kw for op, kw in capture.calls if op == "embeddings"]
     assert len(embeds[0]["input"]) == 1  # no contextual query for an off-topic follow-up
+
+
+# ------------------------------------------------------------------------------- KB-grounded query expansion
+# Live (ADA-002) finding: the short Hebrew name "טיפולי שורש" embeds near alternative-medicine "treatments" (root-canal
+# record rank 13-21 for every Hebrew phrasing); with the KB's own bilingual label it ranks 1st.
+def test_every_kb_service_name_expands_to_exactly_its_own_label(synthetic_index):
+    from services.chat.app.rag import load_index
+
+    idx = load_index(synthetic_index)
+    services = {(r["service"], r.get("service_en", "")) for r in idx.records if r["kind"] == "benefit"}
+    assert len(services) == 36
+    for he, en in services:
+        for q in (he, en):
+            labels = [label for p, label in idx.service_lexicon if p.search(q)]
+            assert labels == [label for _, label in idx.service_lexicon if label.startswith(he + " (")], q
+
+
+@pytest.mark.parametrize(
+    ("query", "service"),
+    [
+        ("טיפולי שורש?", "טיפולי שורש"),
+        ("ומה עם טיפול שורש?", "טיפולי שורש"),
+        ("ובטיפולי שורש כמה הנחה?", "טיפולי שורש"),
+        ("and root canals?", "טיפולי שורש"),
+        ("what about glasses?", "משקפי ראייה"),
+        ("do I get braces?", "יישור שיניים"),
+        ("ומה לגבי שיאצו?", "שיאצו"),
+    ],
+)
+def test_named_service_is_expanded(synthetic_index, query, service):
+    from services.chat.app.rag import load_index
+
+    out = load_index(synthetic_index).expand_query(query)
+    assert out.startswith(query + " | " + service + " (")
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["ומה לגבי מזג האוויר מחר?", "האם חיסון שפעת כלול במסלול שלי?", "כמה הנחה מגיעה לי?", "ומה במסלול זהב?"],
+)
+def test_off_topic_and_plan_questions_are_not_expanded(synthetic_index, query):
+    from services.chat.app.rag import load_index
+
+    assert load_index(synthetic_index).expand_query(query) == query
+
+
+async def test_embedding_input_carries_the_kb_label(chat_app_client, capture):
+    app, client = chat_app_client
+    _, b1 = await turn(client, _qa_state(app), "כמה הנחה יש על סתימות?", locale="he")
+    capture.calls.clear()
+    await turn(client, b1["state"], "ומה לגבי טיפולי שורש?", locale="he")
+    embeds = [kw for op, kw in capture.calls if op == "embeddings"]
+    assert embeds[0]["input"][0].startswith("טיפולי שורש? | טיפולי שורש (Root canal treatment)")

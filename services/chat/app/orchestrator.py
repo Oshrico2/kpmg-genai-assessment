@@ -1136,6 +1136,9 @@ class ChatOrchestrator:
         queries = [q for q in ([queries] if isinstance(queries, str) else queries) if q.strip()]
         if not queries:
             return []
+        # KB-grounded expansion: named services get their canonical bilingual KB label (Hebrew service names alone
+        # embed poorly with ADA-002); applies to model tool queries too
+        queries = [self.index.expand_query(q) for q in queries]
         for q in queries:
             self._origin_guard(q, refmap, state)
         emb = await self.gateway.embed(EmbeddingRequest(purpose=EmbeddingPurpose.QUERY, inputs=queries))

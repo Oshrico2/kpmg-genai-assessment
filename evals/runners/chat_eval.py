@@ -508,7 +508,9 @@ def _numbers(text: str) -> set[str]:
     return set(re.findall(r"\d+(?:[.,]\d+)?", text or ""))
 
 
-async def followup_suite(chat, app, gw, ckpt: Checkpoint, pause_s: float = 0.0) -> dict:
+async def followup_suite(
+    chat, app, gw, ckpt: Checkpoint, pause_s: float = 0.0, answer_cases: set[str] | None = None
+) -> dict:
     """Follow-up / paraphrase / ambiguous / topic-change / out-of-scope questions (HE+EN).
 
     A. Retrieval ablation on the same index and HMO/tier filter: legacy single query vs context-aware queries (all
@@ -532,8 +534,10 @@ async def followup_suite(chat, app, gw, ckpt: Checkpoint, pause_s: float = 0.0) 
         rm = RefMap()
         turns = [sanitize_text(t, rm, vocab, policy=QA_POLICY, provenance="user:h") for t in case["turns"]]
         prev, cur = (turns[-2] if len(turns) > 1 else ""), turns[-1]
-        qs = [_legacy_query(cur, prev), *rewrite_queries(cur, prev, orch.kb_terms)]
-        plans.append((case, len(inputs), len(qs)))
+        rewritten = rewrite_queries(cur, prev, orch.kb_terms)
+        # [legacy, rewrite-only..., rewrite + KB expansion... (what _retrieve embeds)]
+        qs = [_legacy_query(cur, prev), *rewritten, *[index.expand_query(q) for q in rewritten]]
+        plans.append((case, len(inputs), len(rewritten)))
         inputs.extend(qs)
     vectors, mode = [], "mock"
     for k in range(0, len(inputs), 64):
@@ -546,16 +550,35 @@ async def followup_suite(chat, app, gw, ckpt: Checkpoint, pause_s: float = 0.0) 
 
     # ---- B. end-to-end answers ----
     CountingGateway.suite = "followup_answer"
-    rows = []
+    rows: list[dict] = []
+    ablation_rows: list[dict] = []
     for case, start, n in plans:
         hmo, tier, exp = case["hmo"], case["tier"], case["expect"]
-        vecs = vectors[start : start + n]
+        vecs = vectors[start : start + 1 + 2 * n]
         per = [index.search(v, hmo=hmo, tier=tier, top_k=s.rag_top_k, threshold=thr) for v in vecs]
-        legacy_hits, new_hits = per[0], merge_hits(per[1:], s.rag_top_k)
+        legacy_hits = per[0]
+        rewrite_only_hits = merge_hits(per[1 : 1 + n], s.rag_top_k)
+        new_hits = merge_hits(per[1 + n :], s.rag_top_k)
         deep = [h.record["id"] for h in index.search(vecs[0], hmo=hmo, tier=tier, top_k=400, threshold=-1.0)]
         new_ids = [h.record["id"] for h in new_hits]
+        ro_ids = [h.record["id"] for h in rewrite_only_hits]
         legacy_rank = deep.index(exp) + 1 if exp in deep else None
         new_rank = new_ids.index(exp) + 1 if exp in new_ids else None
+        rewrite_only_rank = ro_ids.index(exp) + 1 if exp in ro_ids else None
+        ablation_rows.append(
+            {
+                "case": case["id"],
+                "kind": case["kind"],
+                "ranked": exp is not None,
+                "legacy": legacy_rank if exp in [h.record["id"] for h in legacy_hits] else None,
+                "rewrite_only": rewrite_only_rank,
+                "new": new_rank,
+                "rank_legacy_unthresholded": legacy_rank,
+                "wrong_scope": _wrong_scope(new_hits, hmo, tier) + _wrong_scope(rewrite_only_hits, hmo, tier),
+            }
+        )
+        if answer_cases is not None and case["id"] not in answer_cases:
+            continue  # retrieval measured for every case; the billed answer only for the selected ones
 
         st = ChatState.model_validate(
             {
@@ -586,12 +609,15 @@ async def followup_suite(chat, app, gw, ckpt: Checkpoint, pause_s: float = 0.0) 
             src.get("hmo") in (hmo, None) and src.get("tier") in (tier, None) for src in sources
         )
         wrong_scope = _wrong_scope(new_hits, hmo, tier)
-        number_ok = None
-        clarified = None
+        number_ok = number_all = None
+        clarified = standalone_forbidden = None
         if exp is None and case["kind"] == "out_of_scope":
+            # "no borrowed evidence" = no contextual query was added; records the off-topic question retrieves by
+            # itself (ADA in/out-of-scope overlap, same for legacy) are reported, and must not be cited
             forbid = case["forbid"]
             e2e_ok = not any(c.startswith(forbid) for c in cited) and error is None
-            retrieval_ok = not any(i.startswith(forbid) for i in new_ids)
+            retrieval_ok = n == 1
+            standalone_forbidden = any(i.startswith(forbid) for i in new_ids)
             legacy_ok = not any(h.record["id"].startswith(forbid) for h in legacy_hits)
         elif exp is None:  # ambiguous without context: isolation only; clarification reported (heuristic)
             e2e_ok, retrieval_ok, legacy_ok = error is None, True, True
@@ -600,22 +626,29 @@ async def followup_suite(chat, app, gw, ckpt: Checkpoint, pause_s: float = 0.0) 
             e2e_ok = exp in cited and error is None
             retrieval_ok, legacy_ok = exp in new_ids, exp in [h.record["id"] for h in legacy_hits]
             expected_numbers = _numbers(index.by_id[exp]["benefit"])
-            number_ok = (expected_numbers <= _numbers(reply)) if expected_numbers else None
+            if (
+                expected_numbers
+            ):  # any number of the expected record (a "how many" answer quotes only the count)
+                number_ok = bool(expected_numbers & _numbers(reply))
+                number_all = expected_numbers <= _numbers(reply)
         row = {
             "case": case["id"],
             "kind": case["kind"],
             "locale": case["locale"],
-            "queries": n - 1,
+            "queries": n,
             "retrieval_ok": retrieval_ok,
             "legacy_retrieval_ok": legacy_ok,
             "expected_rank_legacy": legacy_rank,  # rank for the legacy query (unthresholded, filtered)
-            "expected_rank_new": new_rank,  # position among the sources given to the model
+            "expected_rank_rewrite_only": rewrite_only_rank,  # context-aware rewrite without KB expansion
+            "expected_rank_new": new_rank,  # rewrite + KB expansion: position among the sources given to the model
             "sources": len(new_hits),
             "wrong_scope_results": wrong_scope,
             "cited": len(cited),
             "answer_cites_expected": e2e_ok,
             "cited_precision": (round(1 / len(cited), 3) if exp in cited else 0.0) if exp and cited else None,
             "expected_number_in_answer": number_ok,
+            "all_expected_numbers_in_answer": number_all,
+            "off_topic_question_retrieved_previous_topic_records": standalone_forbidden,
             "cited_scope_ok": cited_scope_ok,
             "clarifying_question": clarified,
             "error": error,
@@ -641,17 +674,38 @@ async def followup_suite(chat, app, gw, ckpt: Checkpoint, pause_s: float = 0.0) 
         k["passed"] += int(r["passed"])
         k["legacy_retrieval_ok"] += int(r["legacy_retrieval_ok"])
     with_numbers = [r for r in rows if r["expected_number_in_answer"] is not None]
+    ranked = [a for a in ablation_rows if a["ranked"]]
+
+    def amrr(key: str) -> float:
+        return round(sum(1 / a[key] for a in ranked if a[key]) / max(1, len(ranked)), 3)
+
+    ablation = {
+        "ranked_cases": len(ranked),
+        "in_sources_legacy": sum(a["legacy"] is not None for a in ranked),
+        "in_sources_rewrite_only": sum(a["rewrite_only"] is not None for a in ranked),
+        "in_sources_new": sum(a["new"] is not None for a in ranked),
+        "first_source_new": sum(a["new"] == 1 for a in ranked),
+        "mrr_legacy": amrr("legacy"),
+        "mrr_rewrite_only": amrr("rewrite_only"),
+        "mrr_new": amrr("new"),
+        "wrong_scope_results": sum(a["wrong_scope"] for a in ablation_rows),
+        "per_case": ablation_rows,
+    }
     return {
         "cases": rows,
         "executed": len(rows),
         "defined": len(FOLLOWUP_CASES),
         "passed": sum(r["passed"] for r in rows),
         "retrieval_ok": sum(r["retrieval_ok"] for r in rows),
+        "retrieval_ablation_all_cases": ablation,
         "legacy_retrieval_ok": sum(r["legacy_retrieval_ok"] for r in rows),
         "mrr_expected_legacy": mrr("expected_rank_legacy"),
+        "mrr_expected_rewrite_only": mrr("expected_rank_rewrite_only"),
         "mrr_expected_new": mrr("expected_rank_new"),
         "answer_cites_expected": sum(r["answer_cites_expected"] for r in rows),
         "expected_number_in_answer": f"{sum(bool(r['expected_number_in_answer']) for r in with_numbers)}/"
+        f"{len(with_numbers)}",
+        "all_expected_numbers_in_answer": f"{sum(bool(r['all_expected_numbers_in_answer']) for r in with_numbers)}/"
         f"{len(with_numbers)}",
         "wrong_scope_results": sum(r["wrong_scope_results"] for r in rows),
         "cited_out_of_scope": sum(not r["cited_scope_ok"] for r in rows),
@@ -705,7 +759,10 @@ async def run(args) -> dict:
         "checkpoint": str(ckpt.path.relative_to(ROOT)),
     }
     if args.suite == "followup":
-        report["followup"] = await followup_suite(chat, app, gw, ckpt, pause_s=args.pause)
+        selected = {c.strip() for c in args.case.split(",") if c.strip()} or None
+        report["followup"] = await followup_suite(
+            chat, app, gw, ckpt, pause_s=args.pause, answer_cases=selected
+        )
         u = CountingGateway.usage.get("followup_answer", {})
         n = max(1, report["followup"]["executed"])
         report["followup"]["tokens_per_answered_question"] = {
@@ -819,7 +876,9 @@ def main() -> None:
     if a.suite == "context":
         name = f"chat_context_{report['mode']}"
     if a.suite == "followup":
-        name = f"chat_followup_{report['mode']}_{'realkb' if a.real_kb or a.index_dir else 'synkb'}"
+        name = f"chat_followup_{report['mode']}_{'realkb' if a.real_kb or a.index_dir else 'synkb'}" + (
+            "_retest" if a.case else ""
+        )
     if a.suite == "manual":
         name = f"chat_manual_{report['mode']}" + (f"_{a.case}_x{a.repeat}" if a.case else "")
     (out / f"{name}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -827,7 +886,8 @@ def main() -> None:
         c = report["followup"]
         print(
             f"{name}: passed {c['passed']}/{c['executed']} retrieval {c['retrieval_ok']} (legacy "
-            f"{c['legacy_retrieval_ok']}) MRR {c['mrr_expected_legacy']}->{c['mrr_expected_new']} answer_cites "
+            f"{c['legacy_retrieval_ok']}) MRR {c['mrr_expected_legacy']}->{c['mrr_expected_rewrite_only']}->"
+            f"{c['mrr_expected_new']} ablation_all={ {k: v for k, v in c['retrieval_ablation_all_cases'].items() if k != 'per_case'} } answer_cites "
             f"{c['answer_cites_expected']} numbers {c['expected_number_in_answer']} wrong_scope "
             f"{c['wrong_scope_results']} cited_out_of_scope {c['cited_out_of_scope']} "
             f"per_q={c['tokens_per_answered_question']} usage={report['usage_by_suite']}"
@@ -835,7 +895,8 @@ def main() -> None:
         for r in c["cases"]:
             print(
                 f"  {'PASS' if r['passed'] else 'FAIL'} {r['case']} q={r['queries']} ret={r['retrieval_ok']} "
-                f"legacy={r['legacy_retrieval_ok']} rank={r['expected_rank_legacy']}->{r['expected_rank_new']} "
+                f"legacy={r['legacy_retrieval_ok']} rank={r['expected_rank_legacy']}->"
+                f"{r['expected_rank_rewrite_only']}->{r['expected_rank_new']} "
                 f"e2e={r['answer_cites_expected']} num={r['expected_number_in_answer']} cited={r['cited']} "
                 f"src={r['sources']} clar={r['clarifying_question']} "
                 f"scope={r['wrong_scope_results']} err={r['error']}"

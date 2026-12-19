@@ -1,10 +1,10 @@
 {
  "suite": "chat",
- "run_at": "2026-12-19T19:08:46Z",
+ "run_at": "2026-12-19T19:23:15Z",
  "mode": "mock",
  "kb": "synthetic fixture",
  "note": "MOCK run: deterministic mock LLM and lexical mock embeddings. Shows the method and protocol correctness (state machine, scope filters, privacy), NOT model quality.",
- "checkpoint": "evals/private/checkpoints/chat_mock_20261219T210846.jsonl",
+ "checkpoint": "evals/private/checkpoints/chat_mock_20261219T212315.jsonl",
  "manual": {
   "cases": [
    {
@@ -255,5 +255,5 @@
    "escalations": 2
   }
  },
- "duration_s": 0.29
+ "duration_s": 0.24
 }
