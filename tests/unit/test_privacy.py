@@ -62,7 +62,7 @@ def test_token_has_no_value_material():
             ["Smith", "rose.smith", "050-123-4567"],
         ),
         ("My surname is Cohen-Levi and first name Noa", ["Cohen-Levi", "Noa"]),
-        ("שמי אושר כהן", ["אושר", "כהן"]),
+        ("שמי נועם לוי", ["נועם", "לוי"]),
     ],
 )
 def test_sanitizer_masks_identifiers(msg, secrets):

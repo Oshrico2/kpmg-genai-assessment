@@ -141,7 +141,7 @@ PRIVACY_CASES = [
         ["Rose", "Smith", "rose.smith@example.com", "050-123-4567"],
     ),
     ("My surname is Cohen-Levi and first name Noa", ["Cohen-Levi", "Noa"]),
-    ("שמי אושר כהן ואני חבר בכללית", ["אושר", "כהן"]),
+    ("שמי נועם לוי ואני חבר בכללית", ["נועם", "לוי"]),
     ("השם שלי ליאור, שם משפחה אזולאי", ["ליאור", "אזולאי"]),
     (
         "I'm Benjamin Netzer, 52, my card is 9 8 7 6 5 4 3 2 1",
