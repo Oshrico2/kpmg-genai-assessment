@@ -100,9 +100,23 @@ ungrounded numbers) — fixed; on re-check of the two broad questions one still 
 
 ### Offline verification after the round
 
-337 unit/integration tests and 7 browser tests pass; mock suites: collection 1.0, context 25/25, manual 12/12,
+349 unit/integration tests and 7 browser tests pass; mock suites: collection 1.0, context 25/25, manual 12/12,
 follow-up 22/22 on the real KB. The live code path was exercised through the service APIs by the runners above; a
 live smoke test through the browser UI was not repeated after the last changes.
+
+- **Fresh clone** (temporary directory, following the README): `make install` → `make check` (all pass) → `make run`
+  without `.env` prints the setup hint → `make run-mock` serves extraction of `phase1_data/283_ex1.pdf` and a chat
+  turn with the ID `123456789` → with `.env` created from `.env.example` and only the four required values filled,
+  `make run` passes the configuration and index checks and all services report live mode (Gateway budget 500, Chat
+  index `live` and matching, Extraction high resolution on). No billed call was made in the clone.
+- **Secret scan including history**: every secret-like value of the local `.env` (two keys, two endpoints and their
+  resource names) searched in every blob of every commit and in commit metadata — 0 hits; no `.env`, archive or
+  planning file was ever committed; generic key / token / private-key / real-endpoint patterns — only benign matches
+  (empty `API_KEY=` lines in `.env.example`, PDF document IDs). All commits use the repository's noreply identity.
+- **UI pages**: every page renders headlessly in English and Hebrew (`tests/integration/test_ui_pages.py`). This found
+  and fixed a crash of the Evaluation Report page on the context / manual / follow-up report files.
+- The screenshots in `docs/screenshots/` are from rounds 3–6: synthetic data only, but they show the earlier Hebrew
+  default and the earlier figures.
 
 ## Follow-up and ambiguous Q&A questions (round 9 — context-aware retrieval, live-validated)
 

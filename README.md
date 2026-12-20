@@ -143,7 +143,7 @@ and `tests/fixtures/kb/`; ground-truth labels of the supplied examples stay loca
 ## Tests and evaluations
 
 ```bash
-make check        # ruff lint+format check + 337 offline unit/integration tests (no credentials)
+make check        # ruff lint+format check + 349 offline unit/integration tests (no credentials)
 make e2e          # 7 Playwright browser tests against locally started mock services (needs `playwright install chromium`)
 make evals        # offline mock evaluations -> evals/reports/
 python scripts/secret_scan.py --all   # secrets / sensitive-path scan

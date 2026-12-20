@@ -150,7 +150,7 @@ for path in reports:
                 hide_index=True,
                 use_container_width=True,
             )
-        elif rep.get("suite") == "chat":
+        elif rep.get("suite") == "chat" and {"collection", "retrieval", "privacy"} <= rep.keys():
             c = st.columns(4)
             c[0].metric(tr("Profile field accuracy", "דיוק שדות פרופיל"), rep["collection"]["field_accuracy"])
             c[1].metric("Retrieval hit@1", rep["retrieval"].get("hit@1", "—"))
@@ -159,6 +159,6 @@ for path in reports:
                 rep["retrieval"].get("wrong_hmo_or_tier_results", "—"),
             )
             c[3].metric(tr("Privacy span recall", "כיסוי זיהוי פרטיות"), rep["privacy"]["span_recall"])
-            st.json({k: rep[k] for k in ("collection", "retrieval", "qa", "privacy")}, expanded=False)
+            st.json({k: rep.get(k) for k in ("collection", "retrieval", "qa", "privacy")}, expanded=False)
         else:
             st.json(rep, expanded=False)

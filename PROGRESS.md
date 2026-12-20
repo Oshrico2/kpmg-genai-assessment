@@ -107,7 +107,9 @@ Since 2026-12-20 the 4 PDFs and 6 HTML files are committed unchanged in `phase1_
   joining under one column header, initials kept, `extract_v3`, column-header consistency check with one
   corrective round. Live: 15 documents 0.956 → **0.991** (314/317; errors 23 → 10), the 3 supplied sample forms
   85/91 → **91/91**; the one document with a new error re-run after the header check: 30/30.
-  337 tests + 7 E2E pass. Not repeated live: the full chat suites on the new defaults; UI smoke test; Docker locally.
+  349 tests + 7 E2E pass; fresh-clone run (mock + live start-up) and a secret scan over the full Git history are clean;
+  the Evaluation Report page crash on context/manual/follow-up reports is fixed (page-render tests added).
+  Not repeated live: the full chat suites on the new defaults; UI smoke test; Docker locally. Screenshots are older.
 
 ## CI
 Latest run on `main` (before round 10): lint-test ✅, e2e ✅, docker ✅ (GitHub Actions). Round 10 is committed

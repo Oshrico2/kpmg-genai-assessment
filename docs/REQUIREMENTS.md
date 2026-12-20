@@ -51,7 +51,7 @@ Mock evidence is never counted as live model quality.
 | 1 | Microservice architecture | 3 FastAPI services + UI, separate Dockerfiles/health, internal-only Gateway; `docs/ARCHITECTURE.md`; restart/replica tests |
 | 2 | Technical proficiency (Azure OpenAI, data processing) | native SDKs, structured outputs, tools, embeddings, DI layout normalization, HTML table parsing; live preflight |
 | 3 | Prompt engineering & LLM use | 3 versioned prompts, reference legend, tool design, routing/escalation, grounding check (`docs/AI_DESIGN.md`) |
-| 4 | Code quality & organization | typed contracts, ruff lint+format, 337 tests + 7 E2E, CI |
+| 4 | Code quality & organization | typed contracts, ruff lint+format, 349 tests + 7 E2E, CI |
 | 5 | User experience | bilingual RTL/LTR UI, review card, source chips, typed localized errors, E2E |
 | 6 | Performance & scalability | async, bounded concurrency, stateless replicas, 15-user parallel test, p50/p95 metrics |
 | 7 | Documentation | README + 10 docs incl. traceability, ADRs, demo guide |
