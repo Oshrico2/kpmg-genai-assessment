@@ -256,7 +256,7 @@ def test_qa_prompt_covers_broad_questions_and_other_plans():
     from services.chat.app.orchestrator import QA_PROMPT_VERSION, _prompt
 
     text = _prompt(QA_PROMPT_VERSION)
-    assert "List each service" in text and "names their HMO and tier" in text
+    assert "List each service" in text and "names the user's HMO and tier" in text
     assert "Never state, compare" in text
 
 
@@ -279,9 +279,12 @@ def test_grounding_check_ignores_list_ordinals_but_not_invented_numbers():
         "b": Hit({"id": "b", "text": "טיפולי שורש: 40% הנחה, אחריות ל-3 שנים"}, 0.9),
     }
     numbered = "1. סתימות: 50% הנחה\n2) טיפולי שורש: 40% הנחה, אחריות ל-3 שנים"
-    assert ChatOrchestrator._grounded(numbered, ["a", "b"], allowed)
-    assert not ChatOrchestrator._grounded("1. סתימות: 60% הנחה", ["a"], allowed)  # 60 is in no cited source
-    assert not ChatOrchestrator._grounded("סתימות: 50% הנחה, עד 7 טיפולים", ["a"], allowed)
+    check = ChatOrchestrator._answer_problems
+    assert check("answer", numbered, ["a", "b"], allowed, "he") == []
+    assert check("answer", "1. סתימות: 60% הנחה", ["a"], allowed, "he") == [
+        "number"
+    ]  # 60 is in no cited source
+    assert check("answer", "סתימות: 50% הנחה, עד 7 טיפולים", ["a"], allowed, "he") == ["number"]
 
 
 def test_production_defaults_for_collection_model_and_id_rule():

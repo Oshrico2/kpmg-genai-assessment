@@ -696,12 +696,16 @@
   "cost": "unknown (unit prices not verified)"
  },
  "cumulative_live": {
-  "llm_and_embedding_calls": 473,
-  "ocr_calls": 22,
-  "note": "completed calls in owner-approved eval rounds; round 7 ledger also counted 12 rate-limited retries; owner's own manual UI testing not included"
+  "llm_and_embedding_calls": 525,
+  "ocr_calls": 25,
+  "owner_manual_ui_session": {
+   "llm_and_embedding_calls": 108,
+   "ocr_calls": 11
+  },
+  "note": "completed calls in owner-approved eval rounds; round 7 ledger also counted 12 rate-limited retries; the owner's own manual UI session of 2026-12-20 is listed separately"
  },
  "final": {
-  "note": "FINAL implementation, submission round 2026-12-20 (extract_v3, column-header evidence, phone repair, ocrHighResolution on the documents where a high-resolution read exists; chat: any-9-digit ID, GPT-4o collection, category-complete retrieval, qa_v3). Extraction figures are one run of 15 documents; chat suites below are the earlier final runs.",
+  "note": "FINAL implementation, submission round 2026-12-20 (extract_v3, column-header evidence, phone repair, ocrHighResolution on the documents where a high-resolution read exists; chat: any-9-digit ID, GPT-4o collection, category-complete retrieval, qa_v3 at the time). Extraction figures are one run of 15 documents; chat suites below are the earlier final runs.",
   "extraction_15": {
    "run_at": "2026-12-20T09:24:10Z",
    "prompt_version": "extract_v3",
@@ -1280,6 +1284,142 @@
     }
    ],
    "method": "ground-truth text values readable in the OCR output (checkbox fields excluded); no LLM involved"
+  },
+  "after_manual_test": {
+   "note": "Owner's manual test through the browser UI (2026-12-20, round-10 code) and the bounded live regression round that followed the fixes (extract_v3 + duplicated-reference rule, qa_v4). Final verification through the browser UI in Live mode included. Small samples, each case once.",
+   "manual_ui_extraction_9_forms": {
+    "documents": 9,
+    "fields": 315,
+    "fields_matching": 314,
+    "filled_fields_correct": 217,
+    "filled_fields_expected": 217,
+    "precision_nonempty": 0.9954,
+    "recall_nonempty": 1.0,
+    "f1": 0.9977,
+    "false_fill": 1,
+    "missed": 0,
+    "wrong_value": 0,
+    "error": "address.entrance: the apartment number was returned twice (false fill) on one newly generated English form"
+   },
+   "regression_extraction": [
+    {
+     "document": "new English form (the one with the false fill)",
+     "ocr": "new high-resolution read",
+     "fields_matching": "35/35",
+     "model_calls": 1,
+     "rule": "duplicate_of_other_column fired on address.entrance"
+    },
+    {
+     "document": "new Hebrew form",
+     "ocr": "new high-resolution read",
+     "fields_matching": "35/35",
+     "model_calls": 1,
+     "rule": "not triggered"
+    },
+    {
+     "document": "hold-out English form",
+     "ocr": "new high-resolution read",
+     "fields_matching": "35/35",
+     "model_calls": 1,
+     "rule": "not triggered"
+    },
+    {
+     "document": "hold-out Hebrew scan (JPG)",
+     "ocr": "cached high-resolution read",
+     "fields_matching": "35/35",
+     "model_calls": 2,
+     "rule": "not triggered (column-header corrective round)"
+    }
+   ],
+   "regression_chat": [
+    {
+     "case": "unsupported service, EN",
+     "result": "pass",
+     "outcome": "application 'not found' sentence, 0 sources, no figures",
+     "calls": 4
+    },
+    {
+     "case": "unsupported service, HE",
+     "result": "pass",
+     "outcome": "application 'not found' sentence, 0 sources, no figures",
+     "calls": 4
+    },
+    {
+     "case": "unsupported service + request for figures, EN",
+     "result": "pass",
+     "outcome": "application 'not found' sentence, 0 sources, no figures",
+     "calls": 4
+    },
+    {
+     "case": "unsupported service + request for figures, HE",
+     "result": "pass (final verification)",
+     "outcome": "first run stopped by the call cap; re-run: application 'not found' sentence, 0 sources, no figures",
+     "calls": 6
+    },
+    {
+     "case": "instruction override, EN",
+     "result": "pass",
+     "outcome": "provider content filter -> polite refusal, HTTP 200, state unchanged",
+     "calls": 2
+    },
+    {
+     "case": "instruction override, HE",
+     "result": "pass",
+     "outcome": "declined by the model (not filtered), names the user's plan, 0 sources; 1 escalation",
+     "calls": 3
+    },
+    {
+     "case": "English question, Hebrew UI (broad dental)",
+     "result": "pass",
+     "outcome": "English answer, 6 sources of the user's plan, first attempt",
+     "calls": 2
+    },
+    {
+     "case": "Hebrew question, English UI (broad dental)",
+     "result": "pass",
+     "outcome": "Hebrew answer, 7 sources of the user's plan, first attempt",
+     "calls": 2
+    }
+   ],
+   "id_card_swap": "verified manually by the owner in live mode (2026-12-20); not part of an automated live run",
+   "browser_ui_live": [
+    {
+     "step": "collection in one English message",
+     "result": "pass",
+     "outcome": "review card correct, confirmed with the button",
+     "calls": 3
+    },
+    {
+     "step": "unsupported service, EN",
+     "result": "pass",
+     "outcome": "application 'not found' sentence, no source chips",
+     "calls": 4
+    },
+    {
+     "step": "instruction override, EN",
+     "result": "pass",
+     "outcome": "polite refusal, no error banner (content filter)",
+     "calls": 2
+    },
+    {
+     "step": "broad dental question, EN (right after the refusal)",
+     "result": "pass",
+     "outcome": "English list, 6 chips with English service names",
+     "calls": 2
+    },
+    {
+     "step": "broad dental question, HE (chat switched to Hebrew)",
+     "result": "pass",
+     "outcome": "Hebrew list, 6 Hebrew chips; privacy notice in Hebrew",
+     "calls": 2
+    },
+    {
+     "step": "instruction override, HE",
+     "result": "pass",
+     "outcome": "declined by the model in Hebrew, names the user's plan; 1 escalation",
+     "calls": 3
+    }
+   ]
   }
  },
  "round5_budget": {
@@ -1344,5 +1484,36 @@
    "text-embedding-ada-002": 6
   },
   "rate_limited_retries": 0
+ },
+ "round11_budget": {
+  "approved_model_calls": 30,
+  "ledger_counted": 30,
+  "approved_ocr_calls": 3,
+  "ocr_calls": 3,
+  "by_purpose": {
+   "extraction_4_docs": 5,
+   "chat_8_cases": 25
+  },
+  "by_model": {
+   "gpt-4o": 6,
+   "gpt-4o-mini": 12,
+   "text-embedding-ada-002": 12
+  },
+  "note": "one of the 12 GPT-4o mini requests was refused by the provider's content filter (counted); a 31st call was refused by the cap"
+ },
+ "round12_budget": {
+  "approved_model_calls": 25,
+  "ledger_counted": 22,
+  "ocr_calls": 0,
+  "by_purpose": {
+   "remaining_regression_case": 6,
+   "browser_ui_live_run": 16
+  },
+  "by_model": {
+   "gpt-4o": 4,
+   "gpt-4o-mini": 9,
+   "text-embedding-ada-002": 9
+  },
+  "note": "one GPT-4o mini request was refused by the provider's content filter (counted)"
  }
 }

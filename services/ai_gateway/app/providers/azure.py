@@ -46,6 +46,9 @@ def map_provider_error(exc: Exception) -> ServiceError:
     if isinstance(exc, openai.APITimeoutError):
         return ServiceError(ErrorCode.TIMEOUT, "provider timeout")
     if isinstance(exc, openai.BadRequestError):
+        if _is_content_filter(exc):
+            # Azure's content safety / prompt-shield verdict on the request: not a malformed call and not retryable.
+            return ServiceError(ErrorCode.CONTENT_FILTERED, "provider content filter (400)")
         return ServiceError(ErrorCode.PROVIDER_BAD_RESPONSE, "provider rejected request (400)")
     if isinstance(exc, openai.InternalServerError | openai.APIConnectionError):
         return ServiceError(ErrorCode.PROVIDER_UNAVAILABLE, "provider 5xx/connection")
@@ -131,6 +134,10 @@ class AzureOpenAIProvider:
         if not resp.choices:
             raise ServiceError(ErrorCode.PROVIDER_BAD_RESPONSE, "no choices")
         choice = resp.choices[0]
+        if (
+            choice.finish_reason == "content_filter"
+        ):  # the completion itself was withheld or cut by the filter
+            raise ServiceError(ErrorCode.CONTENT_FILTERED, "provider content filter (completion)")
         calls = [
             ToolCall(id=tc.id, name=tc.function.name, arguments=tc.function.arguments or "{}")
             for tc in (choice.message.tool_calls or [])
@@ -168,6 +175,18 @@ class AzureOpenAIProvider:
         await self.client.close()
         if self.emb_client is not self.client:
             await self.emb_client.close()
+
+
+def _is_content_filter(exc: Exception) -> bool:
+    """True for Azure OpenAI's content-filter rejection. Only the provider's error CODE is inspected."""
+    if getattr(exc, "code", None) == "content_filter":
+        return True
+    body = getattr(exc, "body", None)
+    if not isinstance(body, dict):
+        return False
+    inner = body.get("innererror") if isinstance(body.get("innererror"), dict) else {}
+    codes = {str(body.get("code", "")).lower(), str(inner.get("code", "")).lower()}
+    return bool(codes & {"content_filter", "responsibleaipolicyviolation"})
 
 
 def _mentions_format(exc: Exception) -> bool:

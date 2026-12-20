@@ -18,11 +18,5 @@ st.caption(
         "על שאלות מתוך בסיס הידע של הקופות בהתאם לקופה ולמסלול שלכם. נתוני דוגמה בלבד — לא ייעוץ רפואי ולא אימות זהות.",
     )
 )
+# The privacy notice is rendered inside the chat component, so it follows the chat's own language switch.
 chat_browser(chat_url=CHAT_PUBLIC_URL, locale=lang())
-st.caption(
-    tr(
-        "Privacy: names and identifiers are masked locally before any text reaches the language model; the review "
-        "summary is rendered in your browser from local memory.",
-        "פרטיות: שמות ומזהים מוסתרים מקומית לפני שטקסט כלשהו מגיע למודל השפה; סיכום הפרטים מוצג בדפדפן מתוך הזיכרון המקומי.",
-    )
-)

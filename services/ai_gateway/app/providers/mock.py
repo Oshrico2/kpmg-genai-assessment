@@ -317,21 +317,28 @@ class MockProvider:
     # ------------------------------------------------------------------ Q&A
     def _qa(self, request: GatewayChatRequest) -> ChatResult:
         ctx = _context(request.messages)
-        locale = ctx.get("locale", "en")
+        locale = "he" if ctx.get("answer_language") == "Hebrew" else "en"
         sources = ctx.get("sources", [])
         if not sources:
-            return ChatResult(
-                content=json.dumps({"answer": _t(locale, "no_info"), "source_ids": []}, ensure_ascii=False),
-                finish_reason="stop",
-            )
+            reply = {"status": "not_found", "answer": _t(locale, "no_info"), "source_ids": []}
+            return ChatResult(content=json.dumps(reply, ensure_ascii=False), finish_reason="stop")
         top = sources[:1]
-        lines = [f"{s.get('service', '')}: {s.get('benefit', s.get('text', ''))}" for s in top]
-        prefix = _t(locale, "qa_prefix")
-        answer = prefix + " " + " | ".join(lines)
-        return ChatResult(
-            content=json.dumps({"answer": answer, "source_ids": [s["id"] for s in top]}, ensure_ascii=False),
-            finish_reason="stop",
-        )
+        if (
+            locale == "en"
+        ):  # the knowledge base is Hebrew: an English answer keeps the English name and the figures
+            lines = [
+                f"{s.get('service_en') or 'this service'}: "
+                + (
+                    " / ".join(re.findall(r"\d+(?:[.,]\d+)?%?", s.get("benefit", "")))
+                    or "see the cited source"
+                )
+                for s in top
+            ]
+        else:
+            lines = [f"{s.get('service', '')}: {s.get('benefit', s.get('text', ''))}" for s in top]
+        answer = _t(locale, "qa_prefix") + " " + " | ".join(lines)
+        reply = {"status": "answer", "answer": answer, "source_ids": [s["id"] for s in top]}
+        return ChatResult(content=json.dumps(reply, ensure_ascii=False), finish_reason="stop")
 
     # ------------------------------------------------------------------ embeddings
     async def embed(self, inputs: list[str]) -> EmbedResult:

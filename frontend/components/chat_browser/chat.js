@@ -9,6 +9,7 @@
       collect: "איסוף פרטים", review: "אישור", qa: "שאלות ותשובות", lang: "English", reset: "שיחה חדשה",
       send: "שליחה", placeholder: "כתבו הודעה…", thinking: "חושב…",
       notice: "השיחה נשמרת רק בזיכרון הלשונית הזו. רענון או ניווט יאפסו אותה.",
+      privacy: "פרטיות: שמות ומזהים מוסתרים מקומית לפני שטקסט כלשהו מגיע למודל השפה; סיכום הפרטים מוצג בדפדפן מתוך הזיכרון המקומי.",
       reviewTitle: "סיכום הפרטים שלך", reviewHint: "לתיקון — פשוט כתבו בצ׳אט מה לשנות.", confirm: "הפרטים נכונים, אישור",
       welcome: "שלום! אני העוזר לשירותי קופות החולים. כדי להתאים את המידע עבורך, ספרו לי קצת על עצמכם — למשל שם, גיל וקופה.",
       network: "לא ניתן להתחבר לשירות הצ׳אט. בדקו שהשירות פועל ונסו שוב.",
@@ -22,6 +23,7 @@
       collect: "Details", review: "Review", qa: "Q&A", lang: "עברית", reset: "New chat", send: "Send",
       placeholder: "Type a message…", thinking: "Thinking…",
       notice: "This conversation is kept only in this tab's memory. Refreshing or navigating away clears it.",
+      privacy: "Privacy: names and identifiers are masked locally before any text reaches the language model; the review summary is rendered in your browser from local memory.",
       reviewTitle: "Your details", reviewHint: "To correct something, just tell me in the chat.",
       confirm: "Details are correct — confirm",
       welcome: "Hello! I help with HMO medical-services questions. To personalize answers, tell me a bit about yourself — e.g. your name, age and HMO.",
@@ -70,6 +72,7 @@
     $("send").textContent = t.send;
     $("input").placeholder = t.placeholder;
     $("notice").textContent = t.notice;
+    $("privacy").textContent = t.privacy;
     const badge = $("mode");
     badge.textContent = mode ? t.mode[mode] || mode : "";
     badge.className = "badge " + (mode || "");
@@ -91,7 +94,9 @@
           const chip = document.createElement("span");
           chip.className = "src";
           chip.setAttribute("data-testid", "source");
-          chip.textContent = src.file + " · " + src.service + (src.tier ? " · " + src.tier : "");
+          // service name in the chat language (the knowledge base is Hebrew; English labels come with the source)
+          const service = locale === "en" && src.service_en ? src.service_en : src.service;
+          chip.textContent = src.file + " · " + service + (src.tier ? " · " + src.tier : "");
           chip.title = src.id;
           s.appendChild(chip);
         });

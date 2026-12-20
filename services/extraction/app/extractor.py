@@ -14,7 +14,14 @@ from services.extraction.app.document import SafeDocument, build_safe_document
 from services.extraction.app.ocr.layout import Layout
 from services.extraction.app.validation import restore_with_evidence
 from shared.contracts.errors import ErrorCode, ServiceError
-from shared.contracts.extraction import CanonicalForm, FieldReport, FieldStatus, ValidationReport, get_leaf
+from shared.contracts.extraction import (
+    CanonicalForm,
+    FieldReport,
+    FieldStatus,
+    ValidationReport,
+    get_leaf,
+    set_leaf,
+)
 from shared.contracts.gateway import GatewayChatRequest, GatewayChatResponse, Message, Purpose, RouteHint
 from shared.forms.form283 import (
     ANCHORS,
@@ -126,6 +133,34 @@ def label_conflicts(doc: SafeDocument, proposed: dict[str, Any]) -> list[tuple[s
     return out
 
 
+def drop_duplicated_references(doc: SafeDocument, proposed: dict[str, Any]) -> list[str]:
+    """One printed value fills one table cell. When the model returns the SAME OCR reference in two table fields, the
+    reference stays in the field of its own column header and is removed from the other one (live finding: the
+    apartment number also returned as the entrance). Returns the paths that lost a reference.
+
+    Deliberately narrow, so that no legitimate value is lost: a reference is removed only if (1) it is printed under
+    the column header of another table field AND (2) that other field already holds this very reference. Each OCR
+    occurrence has its own reference, so two cells that really contain the same text are never affected, and a value
+    that merely sits under another header (not duplicated) is left to the corrective round and the warning."""
+    above = {tok: seg.near.get("above", "") for seg in doc.segments for tok in seg.refs}
+    changed = []
+    for path in TABLE_FIELDS:
+        raw = get_leaf(proposed, path)
+        if not isinstance(raw, str):
+            continue
+        kept = raw
+        for tok in [m.group(0) for m in TOKEN_RE.finditer(raw)]:
+            header = above.get(tok, "")
+            owner = _header_field(header) if header else None
+            owner_raw = get_leaf(proposed, owner) if owner and owner != path else None
+            if isinstance(owner_raw, str) and tok in owner_raw:
+                kept = kept.replace(tok, " ")
+        if kept != raw:
+            set_leaf(proposed, path, " ".join(kept.split()))
+            changed.append(path)
+    return changed
+
+
 def _rejected(a: Attempt) -> int:
     return sum(r.status is FieldStatus.REJECTED_UNSUPPORTED for r in (a.reports or {}).values())
 
@@ -178,9 +213,15 @@ class Extractor:
         proposed = _parse(resp.content)
         if proposed is None:
             return Attempt(resp, None, None, schema_ok=False)
+        duplicated = drop_duplicated_references(doc, proposed)
         data, reports = restore_with_evidence(
             proposed, refmap, doc.checkboxes, doc.ref_confidence, doc.segment_words()
         )
+        for path in duplicated:  # visible to the reviewer: the model's value for this field was not accepted
+            rep = reports[path]
+            rep.warnings.append("duplicate_of_other_column")
+            if rep.status is FieldStatus.EMPTY_NO_EVIDENCE:
+                rep.status = FieldStatus.REJECTED_UNSUPPORTED
         return Attempt(resp, data, reports, schema_ok=True, conflicts=label_conflicts(doc, proposed))
 
     async def extract(self, layout: Layout) -> tuple[dict[str, Any], ValidationReport, str]:
@@ -292,7 +333,9 @@ class Extractor:
                     for a in attempts
                     if a.response
                 ],
-                "escalation_reason": reason,
+                # only when a second model call was really made: a rejected value alone (e.g. on the GPT-4o route,
+                # which has no upward escalation) is visible in rejected_fields, not reported as an escalation
+                "escalation_reason": reason if len(attempts) > 1 else None,
                 "selected_attempt": attempts.index(best),
                 "prompt_version": PROMPT_VERSION,
             },

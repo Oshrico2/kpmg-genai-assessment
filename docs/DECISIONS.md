@@ -79,8 +79,11 @@ setting (`AZURE_DOCUMENT_INTELLIGENCE_HIGH_RES`), and a resource that rejects it
 generic and both reported: (1) a complete phone number that does not start with 0 gets its leading 0 restored
 (`leading_zero_restored`; incomplete or foreign-looking numbers are left as read); (2) a personal-details value
 mapped to a field although it is printed under another field's column header triggers one corrective model round
-(`label_conflict`); if the model insists, the value is kept and flagged (`label_mismatch`). No value is ever
-invented, and the model still performs the mapping.
+(`label_conflict`); if the model insists, the value is kept and flagged (`label_mismatch`); (3) one printed value
+fills one table cell: an OCR reference returned in two single-cell table fields is removed from the field that is not
+under its column header, and only if the header's own field already holds it (`duplicate_of_other_column`) - a
+misplaced but not duplicated value is never removed. No value is ever invented, and the model still performs the
+mapping.
 
 **ADR-P: Category-complete retrieval.** Each plan has six services per category. After ranking, the remaining
 services of the best hit's category (same HMO and tier only) are added, so broad questions get complete answers

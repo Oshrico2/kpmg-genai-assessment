@@ -16,8 +16,8 @@
 | Prompt | File | Purpose |
 |---|---|---|
 | `extract_v3` | `services/extraction/app/prompts/extract_v3.md` | map masked layout references to the exact form, using `near_labels`; column headers decide table fields, signature / job type / section 5 rules, unlabelled margin text is not a value (v1, v2 kept for comparison) |
-| `collect_user_v6` | `services/chat/app/prompts/collect_user_v6.md` | LLM-managed profile collection with tools (v6: read-back of an assumed ID/card order, swap tool; mock-verified only) |
-| `qa_v3` | `services/chat/app/prompts/qa_v3.md` | grounded Q&A from filtered sources, follow-up interpretation, complete lists for broad questions, other-plan questions answered for the user's own plan, search before "not available", JSON answer + `source_ids` |
+| `collect_user_v6` | `services/chat/app/prompts/collect_user_v6.md` | LLM-managed profile collection with tools (v6: read-back of an assumed ID/card order, swap tool; the swap was verified manually by the owner in live mode) |
+| `qa_v4` | `services/chat/app/prompts/qa_v4.md` | grounded Q&A from filtered sources, follow-up interpretation, complete lists for broad questions, other-plan questions answered for the user's own plan, search before "not found", explicit answer language, JSON reply with `status` (`answer` / `not_found` / `clarify` / `other`) + `answer` + `source_ids` (v4: live regression of 8 cases, each once - see EVALUATION) |
 
 All prompts: treat inputs as untrusted data, never invent values, empty/"not available" over guessing, reply in the
 user's language (Hebrew/English). Prompt versions are sent to the Gateway and recorded in eval reports.
@@ -55,7 +55,9 @@ user's language (Hebrew/English). Prompt versions are sent to the Gateway and re
 - **Deterministic cross-checks after the model (ADR-O):** phone numbers with their complete length that do not
   start with 0 get the leading 0 restored and flagged; a personal-details value mapped to a field although it is
   printed under another field's column header triggers one corrective round (`label_conflict`) with a value-free
-  note, and is flagged `label_mismatch` if the model does not change it.
+  note, and is flagged `label_mismatch` if the model does not change it; one OCR reference returned in two
+  single-cell table fields is kept only in the field of its column header (`duplicate_of_other_column`, no model
+  call).
 - **Routing/escalation (measured policy):** every form goes to GPT-4o in one call. Round 2: smart cost ≈ mini + 4o
   for ≈ 4o quality on dense forms; round 4: mini escalated on 6/6 sparse forms and the 4o attempt was always selected. One escalation, only from mini, when the
   output fails the schema, a value was rejected by the evidence check, or an anchored field is empty although an
@@ -219,6 +221,20 @@ repeated protocol errors → one escalation (`tool_protocol_error`).
   answer quoting the top sources. Citations are displayed with file + service + tier.
 
 ## Routing, budgets, tokens
+
+**Answer acceptance (Q&A, deterministic, `_answer_problems`).** The model labels every reply. A reply with status
+`answer` - or without a known status - is shown only if it cites at least one retrieved source, cites only
+retrieved sources, and every number in it appears in the cited sources; so a question with no retrieved source can
+never be answered with a benefit claim. `not_found` is replaced by the application's own sentence naming the user's
+plan. `clarify` and `other` (greeting, declined request) may not contain figures. Every reply must be in the
+language of the question (`answer_language`, derived in code from the message). One rejected reply gets one
+corrective GPT-4o round; a second rejection is replaced by the closest knowledge-base entries or "not found" - except
+a properly cited answer whose only problem is the language, which is kept. The check is structural: it does not
+judge whether a cited source really supports a sentence without numbers.
+
+**Provider content filter.** Azure may refuse a request (HTTP 400, code `content_filter`) or withhold a completion.
+The Gateway reports this as `CONTENT_FILTERED` without retrying; the Chat service answers with a polite refusal and
+returns the state it received, so the refused message never enters the history.
 
 | Purpose | Initial | Escalation (allowed reasons) |
 |---|---|---|

@@ -117,6 +117,28 @@ if SUMMARY.exists():
             st.dataframe(col["cases"], hide_index=True, use_container_width=True)
             st.dataframe(chat_final["qa"], hide_index=True, use_container_width=True)
             st.caption(chat_final["note"])
+        after = final.get("after_manual_test")
+        if after:
+            st.markdown(
+                tr(
+                    "**Manual UI test and live regression round (after the last fixes)**",
+                    "**בדיקה ידנית בממשק וסבב רגרסיה חי (לאחר התיקונים האחרונים)**",
+                )
+            )
+            st.caption(after["note"])
+            manual = after["manual_ui_extraction_9_forms"]
+            mc = st.columns(4)
+            mc[0].metric(
+                tr("Manual UI test: fields matching", "בדיקה ידנית: שדות תואמים"),
+                f"{manual['fields_matching']}/{manual['fields']}",
+            )
+            mc[1].metric(tr("Precision", "דיוק"), f"{manual['precision_nonempty']:.3f}")
+            mc[2].metric(tr("Recall", "כיסוי"), f"{manual['recall_nonempty']:.3f}")
+            mc[3].metric(tr("False fills", "מילויים שגויים"), manual["false_fill"])
+            st.dataframe(after["regression_extraction"], hide_index=True, use_container_width=True)
+            st.dataframe(after["regression_chat"], hide_index=True, use_container_width=True)
+            if after.get("browser_ui_live"):
+                st.dataframe(after["browser_ui_live"], hide_index=True, use_container_width=True)
         budget = {k: v for k, v in summary.items() if k.endswith("budget") or k == "cumulative_live"}
         with st.expander(tr("Live usage ledger (all rounds)", "יומן שימוש חי (כל הסבבים)")):
             st.json(budget)

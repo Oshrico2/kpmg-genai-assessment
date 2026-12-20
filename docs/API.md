@@ -19,6 +19,7 @@ and `/ready` (configuration-only readiness) never call Azure.
 | `PRIVACY_BLOCKED` | 422 | egress guard finding (categories only) |
 | `RATE_LIMITED` / `TIMEOUT` / `PROVIDER_UNAVAILABLE` | 429/504/503 | transient provider/network (after bounded retries) |
 | `PROVIDER_AUTH` / `PROVIDER_NOT_FOUND` / `PROVIDER_BAD_RESPONSE` | 502 | configuration or unusable output |
+| `CONTENT_FILTERED` | 422 | the provider's content filter refused the request or withheld the completion (not retried). The Chat API does not return it: it answers with a polite refusal (200) and the unchanged state |
 | `BUDGET_EXCEEDED` / `LIVE_DISABLED` / `INDEX_MISSING` / `INDEX_MODE_MISMATCH` | 429/503/503/503 | guards (mismatch = mock index with live Gateway or vice versa) |
 
 ## Extraction — `POST /v1/extract` (multipart `file`)
@@ -46,8 +47,10 @@ Field statuses: `extracted`, `extracted_with_warning`, `empty_no_evidence`, `rej
 Warnings worth knowing: `id_checksum_failed` / `id_not_9_digits` (the value is kept as read),
 `leading_zero_restored` (a complete phone number did not start with 0; the 0 was restored),
 `label_mismatch` (the value is printed under another field's column header and the model kept its mapping),
+`duplicate_of_other_column` (the model returned one printed table value in two fields; it was kept only in the field
+of its column header and the other field is `rejected_unsupported`),
 `trimmed_adjacent_label_text`, `invalid_date`, `mobile_format_unexpected`; report-level
-`high_resolution_ocr_unavailable_used_standard`. `escalation_reason` may be `schema_invalid`, `evidence_unmapped`
+`high_resolution_ocr_unavailable_used_standard`. `escalation_reason` is set only when a second model call was made and may be `schema_invalid`, `evidence_unmapped`
 or `label_conflict`.
 
 ## Chat — `POST /v1/chat`
@@ -68,7 +71,7 @@ items (user/assistant only), body ≤ 256 KB. Response:
 ```json
 {"requestId": "…", "mode": "live|mock", "reply": "…", "state": {"…": "next state (replace the client copy)"},
  "sources": [{"id": "dentel_services:r2:maccabi:gold", "file": "dentel_services.html", "category": "מרפאות שיניים",
-              "service": "סתימות", "hmo": "maccabi", "tier": "gold", "score": 0.83}],
+              "service": "סתימות", "service_en": "Dental fillings", "hmo": "maccabi", "tier": "gold", "score": 0.83}],
  "events": [{"type": "show_review", "revision": 3}], "fieldStatus": {"idNumber": "valid", "age": "missing"}}
 ```
 

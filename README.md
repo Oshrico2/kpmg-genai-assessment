@@ -132,9 +132,11 @@ Owner-approved, capped runs on the pre-provisioned Azure resources; details, met
 | Retrieval | hit@4 1.0, 0 results outside the user's HMO/tier; follow-ups (HE/EN): expected record first in 18/18 |
 | Broad and other-plan questions (HE + EN, 4 cases, each once) | 4/4: every service of the category listed; other-plan questions answered for the user's own plan, no other-plan number |
 | Privacy | 0 identity values in the outgoing requests of the manual-testing replay (51 requests) |
+| Owner's manual test through the UI (9 forms) | 314/315 fields; the one false fill (apartment number repeated as entrance) is fixed by a column-header rule and re-checked live: 4 forms, 140/140 |
+| Live regression of the manual chat findings (HE + EN, each once) | 8/8 cases pass (no claim without a source, polite refusal instead of an error, answer in the language of the question); the three fixes were also confirmed through the browser UI in Live mode |
 
 Screenshots: [docs/screenshots/](docs/screenshots/) — `ui_*.png` (current UI, mock mode), `dashboard_*.png`
-(final live figures), `live_*.png` (live smoke test of an earlier round).
+(live figures incl. the manual test and the regression round), `live_chat_fixes_*.png` (final live browser run), `live_*.png` (live smoke test of an earlier round).
 
 ## Assignment data
 
@@ -147,7 +149,7 @@ and `tests/fixtures/kb/`; ground-truth labels of the supplied examples stay loca
 ## Tests and evaluations
 
 ```bash
-make check        # ruff lint+format check + 365 offline unit/integration tests (no credentials)
+make check        # ruff lint+format check + 409 offline unit/integration tests (no credentials)
 make e2e          # 7 Playwright browser tests against locally started mock services (needs `playwright install chromium`)
 make evals        # offline mock evaluations -> evals/reports/
 python scripts/secret_scan.py --all   # secrets / sensitive-path scan

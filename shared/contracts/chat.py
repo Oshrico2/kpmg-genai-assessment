@@ -71,6 +71,7 @@ class SourceRef(BaseModel):
     file: str
     category: str
     service: str
+    service_en: str = ""  # English label of the service (the knowledge base is Hebrew); "" if none
     hmo: str | None = None
     tier: str | None = None
     score: float | None = None

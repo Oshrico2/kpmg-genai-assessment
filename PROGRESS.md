@@ -117,10 +117,29 @@ Since 2026-12-20 the 4 PDFs and 6 HTML files are committed unchanged in `phase1_
   (English UI in mock mode, dashboards with the final live figures); CI verifies Compose in the mock and in the
   live configuration; `scripts/compare_extraction.py`. 365 tests + 7 E2E.
 
+- 2026-12-20 owner's manual live test (108 model/embedding + 11 OCR calls by the owner): extraction 9 forms through
+  the UI: 314/315 fields (1 false fill: apartment number duplicated into entrance on a new English form). Chat
+  findings: unsupported benefit claim without sources, error instead of a refusal on an instruction-override
+  message, Hebrew answer to an English question, wording, untranslated privacy notice. ID/card swap confirmed
+  working in live mode by the owner.
+- 2026-12-20 round 11, fixes + bounded live regression (approved 30 model/embedding + 3 OCR; used 30 + 3):
+  chat: reply `status` and source-required answers, app-worded "not found", `CONTENT_FILTERED` -> polite refusal with
+  unchanged state, answer language derived from the question and checked, prompt `qa_v4`, privacy notice inside the
+  chat component; extraction: one printed table value fills one cell (`duplicate_of_other_column`).
+  Live: extraction 4 documents 140/140 (rule fired on the failing form); chat 7 of 7 completed cases pass, 1 case
+  (HE unsupported + figures) not completed at the call cap. 407 tests + 8 E2E. Screenshots retaken.
+
+- 2026-12-20 round 12, final verification (approved 25 model/embedding calls, used 22, 0 OCR): the uncompleted
+  Hebrew case passes (8/8 regression cases, each once); the three chat fixes confirmed through the browser UI in Live
+  mode (EN + HE; flu vaccine -> "not found", override -> polite refusal, dental list in the question's language,
+  next turn after a refusal answered normally). `escalation_reason` only when a second model call was made;
+  English service names on source chips and in the fallback list. 409 tests + 8 E2E.
+
 ## CI
 See the latest run on `main` in GitHub Actions (lint-test, e2e, docker).
 
 ## Next (needs a new approval)
-Repeat the collection, manual, context and follow-up suites on the final defaults (GPT-4o collection, 9-digit ID
+Repeat the regression cases for reliability (about 30 calls); re-run the remaining
+five manually tested forms after the duplicate rule (5 model calls, 2 OCR); repeat the collection, manual, context and follow-up suites on the final defaults (GPT-4o collection, 9-digit ID
 rule) for reliability statistics; measure high-resolution OCR on all 15 documents incl. latency; find why some
 grounded Q&A answers still need the escalation call; live smoke test through the browser UI.

@@ -40,3 +40,5 @@ button:focus-visible, textarea:focus-visible { outline: 3px solid #8fb0ff; outli
 .composer textarea { flex:1; resize:none; border:1px solid var(--line); border-radius:8px; padding:8px; font: inherit; }
 @media (max-width: 520px) { .msg { max-width: 95%; } .steps { font-size: 11px; } }
 [dir="rtl"] .review dd { text-align: right; } [dir="ltr"] .review dd { text-align: left; }
+
+.notice.privacy { border-bottom:0; border-top:1px solid var(--line); }

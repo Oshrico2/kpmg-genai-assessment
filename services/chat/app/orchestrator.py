@@ -63,7 +63,7 @@ from shared.privacy.vocabulary import FUNCTION_WORDS_EN, FUNCTION_WORDS_HE, MEDI
 logger = logging.getLogger("chat")
 PROMPTS = Path(__file__).parent / "prompts"
 COLLECT_PROMPT_VERSION = "collect_user_v6"
-QA_PROMPT_VERSION = "qa_v3"
+QA_PROMPT_VERSION = "qa_v4"
 MAX_COLLECT_ROUNDS = 4
 MAX_QA_ROUNDS = 2
 MAX_CATEGORY_SIBLINGS = 8
@@ -79,16 +79,23 @@ TEXT = {
         "confirmed": "Thank you — your details are confirmed. You can now ask about medical services in your plan.",
         "stale_review": "Your details changed since the summary was shown. Please review the updated summary.",
         "rephrase": "Sorry, I could not process that. Could you rephrase?",
-        "fallback_intro": "Here is what the knowledge base says for your plan:",
-        "no_info": "I could not find this in the assignment knowledge base for your HMO and tier.",
+        "fallback_intro": "I could not verify a direct answer. The closest entries in the knowledge base for your "
+        "plan are (benefit terms quoted from the Hebrew source):",
+        "no_info": "I could not find this in the knowledge base for your plan ({hmo}, {tier}).",
+        "filtered_qa": "I can't help with that request. I can answer questions about the medical services in your "
+        "own plan.",
+        "filtered_collect": "I can't help with that request. Please tell me your details in your own words and we "
+        "will continue from where we stopped.",
         "reconfirm": "Please review and confirm your details again before we continue.",
     },
     "he": {
         "confirmed": "תודה — הפרטים אושרו. אפשר לשאול עכשיו על שירותים רפואיים במסלול שלך.",
         "stale_review": "הפרטים השתנו מאז שהוצג הסיכום. אנא עברו על הסיכום המעודכן.",
         "rephrase": "מצטער, לא הצלחתי לעבד את ההודעה. אפשר לנסח מחדש?",
-        "fallback_intro": "זה מה שמופיע בבסיס הידע עבור המסלול שלך:",
-        "no_info": "לא מצאתי מידע על כך בבסיס הידע של המטלה עבור הקופה והמסלול שלך.",
+        "fallback_intro": "לא הצלחתי לאמת תשובה ישירה. אלה הרשומות הקרובות ביותר בבסיס הידע עבור המסלול שלך:",
+        "no_info": "לא מצאתי מידע על כך בבסיס הידע עבור המסלול שלך ({hmo}, {tier}).",
+        "filtered_qa": "אין באפשרותי לסייע בבקשה הזו. אפשר לשאול אותי על השירותים הרפואיים במסלול שלך.",
+        "filtered_collect": "אין באפשרותי לסייע בבקשה הזו. אפשר לכתוב לי את הפרטים במילים שלך ונמשיך מאותה נקודה.",
         "reconfirm": "אנא עברו שוב על הפרטים ואשרו אותם לפני שנמשיך.",
     },
 }
@@ -705,6 +712,29 @@ def merge_hits(per_query: list[list[Hit]], top_k: int) -> list[Hit]:
     return list(chosen.values())  # primary hits (by score), then context additions (by score)
 
 
+PLAN_LABELS = {
+    "en": {"maccabi": "Maccabi", "meuhedet": "Meuhedet", "clalit": "Clalit"}
+    | {"gold": "Gold", "silver": "Silver", "bronze": "Bronze"},
+    "he": {"maccabi": "מכבי", "meuhedet": "מאוחדת", "clalit": "כללית"}
+    | {"gold": "זהב", "silver": "כסף", "bronze": "ארד"},
+}
+LANGUAGE_NAMES = {"en": "English", "he": "Hebrew"}
+QA_STATUSES = ("answer", "not_found", "clarify", "other")
+HEBREW_WORD_RE = re.compile(r"[\u05d0-\u05ea][\u05d0-\u05ea\"'\u05f3\u05f4-]*")
+LATIN_WORD_RE = re.compile(r"[A-Za-z][A-Za-z'-]*")
+
+
+def text_language(text: str) -> str | None:
+    """Dominant language of a text by word count: "he", "en", or None when it has no words or no majority (the
+    caller then falls back to the UI language). Words are counted, not letters, so a Hebrew sentence with one
+    English term stays Hebrew. Privacy references are ignored (their ids are Latin letters)."""
+    plain = TOKEN_RE.sub(" ", text or "")
+    he, en = len(HEBREW_WORD_RE.findall(plain)), len(LATIN_WORD_RE.findall(plain))
+    if he == en:
+        return None
+    return "he" if he > en else "en"
+
+
 def _prompt(name: str) -> str:
     return (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
 
@@ -780,10 +810,21 @@ class ChatOrchestrator:
         if not message:
             raise ServiceError(ErrorCode.VALIDATION_ERROR, "message required")
         phase_at_start = state.phase
-        if state.phase in ("collect", "review"):
-            reply = await self._collect_turn(state, message, locale, events)
-        else:
-            reply, sources = await self._qa_turn(state, message, locale)
+        before_turn = state.model_copy(deep=True)
+        try:
+            if state.phase in ("collect", "review"):
+                reply = await self._collect_turn(state, message, locale, events)
+            else:
+                reply, sources = await self._qa_turn(state, message, locale)
+        except ServiceError as exc:
+            if exc.code is not ErrorCode.CONTENT_FILTERED:
+                raise
+            # The provider's content filter refused the request (typically an instruction-override attempt). Decline
+            # politely instead of failing the request. The state is returned exactly as it was before the turn: the
+            # refused message is NOT added to the history, so it cannot get the following turns refused as well.
+            self.metrics.record("content_filter", phase=phase_at_start, mode=self.mode)
+            key = "filtered_qa" if phase_at_start == "qa" else "filtered_collect"
+            return self._response(before_turn, TEXT[text_language(message) or locale][key], [], [])
         state.history = self._append(state.history, message, reply, phase_at_start)
         log_event(
             logger,
@@ -1095,8 +1136,12 @@ class ChatOrchestrator:
         allowed: dict[str, Hit] = {h.record["id"]: h for h in hits}
 
         complexity = "complex" if (len(message.split()) > 30 or message.count("?") > 1) else "routine"
+        # The answer follows the language of the question (not the UI language, not the Hebrew sources); a message
+        # without letters ("2?") falls back to the UI language.
+        answer_lang = text_language(message) or locale
         context = {
             "locale": locale,
+            "answer_language": LANGUAGE_NAMES[answer_lang],
             "hmo": hmo,
             "tier": tier,
             "sources": [self._source_payload(h) for h in hits],
@@ -1108,7 +1153,7 @@ class ChatOrchestrator:
             Message(role="user", content=question),
         ]
         escalated = False
-        answer, cited = "", []
+        answer, cited, status, accepted = "", [], "answer", False
         for round_no in range(MAX_QA_ROUNDS + 1):
             route = RouteHint(complexity=complexity)  # type: ignore[arg-type]
             if escalated:
@@ -1144,25 +1189,29 @@ class ChatOrchestrator:
                         )
                     )
                 continue
-            answer, cited = self._parse_answer(resp.content)
-            if self._grounded(answer, cited, allowed):
+            answer, cited, status = self._parse_answer(resp.content)
+            problems = self._answer_problems(status, answer, cited, allowed, answer_lang)
+            if not problems:
+                accepted = True
                 break
-            self.metrics.record("qa_grounding", reason="ungrounded", mode=self.mode, escalated=escalated)
+            self.metrics.record(
+                "qa_grounding", reason=",".join(problems), mode=self.mode, escalated=escalated
+            )
             if escalated:
-                answer, cited = "", []
+                # a grounded answer in the wrong language is still better than the fallback list
+                accepted = problems == ["language"]
                 break
             escalated = True
-            messages.append(
-                Message(
-                    role="system",
-                    content=(
-                        "Your previous answer was rejected: it cited sources that were not provided or contained numbers "
-                        "not present in the cited sources. Answer again strictly from the sources."
-                    ),
-                )
-            )
-        if not answer:
-            answer, cited = self._fallback_answer(hits, locale)
+            messages.append(Message(role="system", content=self._rejection_note(problems, answer_lang)))
+        plan = PLAN_LABELS[answer_lang]
+        no_info = TEXT[answer_lang]["no_info"].format(hmo=plan[hmo], tier=plan[tier])
+        if not accepted:  # rejected twice, or the rounds ran out on a rejected answer: never show it
+            answer, cited = self._fallback_answer(hits, answer_lang, no_info)
+        elif status == "not_found":
+            # worded by the application: a "not found" can then never carry an unsupported claim
+            answer, cited = no_info, []
+        elif status != "answer":
+            cited = []  # clarifying questions / declined requests carry no benefit information
         answer = self._restore_reply(answer, refmap)
         refs = [
             SourceRef(
@@ -1170,6 +1219,7 @@ class ChatOrchestrator:
                 file=allowed[i].record["file"],
                 category=allowed[i].record["category"],
                 service=allowed[i].record["service"],
+                service_en=allowed[i].record.get("service_en") or "",
                 hmo=allowed[i].record["hmo"],
                 tier=allowed[i].record["tier"],
                 score=allowed[i].score,
@@ -1257,51 +1307,90 @@ class ChatOrchestrator:
             "id": r["id"],
             "category": r["category"],
             "service": r["service"],
+            **({"service_en": r["service_en"]} if r.get("service_en") else {}),
             "kind": r["kind"],
             "benefit": r["benefit"],
             "text": r["text"],
         }
 
     @staticmethod
-    def _parse_answer(content: str | None) -> tuple[str, list[str]]:
+    def _parse_answer(content: str | None) -> tuple[str, list[str], str]:
+        """(answer, cited ids, status). A reply without a known status is treated as an "answer", the strictest
+        kind: it must cite sources."""
         if not content:
-            return "", []
+            return "", [], "answer"
         try:
             data = json.loads(content)
             if isinstance(data, dict):
                 ids = data.get("source_ids") or []
-                return str(data.get("answer", "")), [str(i) for i in ids if isinstance(i, str)][:6]
+                status = data.get("status")
+                return (
+                    str(data.get("answer", "")),
+                    [str(i) for i in ids if isinstance(i, str)][:12] if isinstance(ids, list) else [],
+                    status if status in QA_STATUSES else "answer",
+                )
         except json.JSONDecodeError:
             pass
-        return content, []
+        return content, [], "answer"
 
     @staticmethod
-    def _grounded(answer: str, cited: list[str], allowed: dict[str, Hit]) -> bool:
+    def _answer_problems(
+        status: str, answer: str, cited: list[str], allowed: dict[str, Hit], answer_lang: str
+    ) -> list[str]:
+        """Deterministic acceptance check of a model reply; an empty list means accepted.
+
+        - "answer" (benefit information) must cite at least one retrieved source, only retrieved sources, and every
+          number in it must appear in the cited sources. Without retrieved sources no "answer" can pass.
+        - "not_found" is replaced by the application's own wording, so its text is not checked.
+        - "clarify" / "other" carry no benefit information: they may not cite unknown sources or contain numbers.
+        - every reply that is shown must be in the language of the question.
+        """
         if not answer.strip():
-            return False
+            return ["empty"]
+        if status == "not_found":
+            return []
+        problems = []
         if any(c not in allowed for c in cited):
-            return False
+            problems.append("unknown_source")
+        elif status == "answer" and not cited:
+            problems.append("no_source")
         # list ordinals ("1. ...", "2) ...") are layout, not facts - only numbers inside the text must be grounded
         body = LIST_ORDINAL_RE.sub("", TOKEN_RE.sub(" ", answer))
         numbers = {n.rstrip("%") for n in NUM_RE.findall(body)}
-        if numbers:
-            if not cited:
-                return False
+        if numbers and not problems:
             corpus = " ".join(allowed[c].record["text"] for c in cited)
-            corpus_numbers = {n.rstrip("%") for n in NUM_RE.findall(corpus)}
-            if not numbers <= corpus_numbers:
-                return False
-        return True
+            if not numbers <= {n.rstrip("%") for n in NUM_RE.findall(corpus)}:
+                problems.append("number")
+        if (text_language(answer) or answer_lang) != answer_lang:
+            problems.append("language")
+        return problems
 
     @staticmethod
-    def _fallback_answer(hits: list[Hit], locale: str) -> tuple[str, list[str]]:
+    def _rejection_note(problems: list[str], answer_lang: str) -> str:
+        parts = ["Your previous reply was rejected."]
+        if set(problems) - {"language"}:
+            parts.append(
+                'A reply with status "answer" must cite at least one source id, only ids that were provided, and '
+                "may contain only numbers that appear in the cited sources. If the sources do not contain what was "
+                'asked, use status "not_found" - do not answer from general knowledge.'
+            )
+        if "language" in problems:
+            parts.append(
+                f"Write the answer in {LANGUAGE_NAMES[answer_lang]} (translate the source text; keep numbers exactly)."
+            )
+        return " ".join(parts)
+
+    @staticmethod
+    def _fallback_answer(hits: list[Hit], lang: str, no_info: str) -> tuple[str, list[str]]:
         benefit_hits = [h for h in hits if h.record["kind"] in ("benefit", "contact")][:3]
         if not benefit_hits:
-            return TEXT[locale]["no_info"], []
-        lines = [f"• {h.record['service']}: {h.record['benefit']}" for h in benefit_hits]
-        return TEXT[locale]["fallback_intro"] + "\n" + "\n".join(lines), [
-            h.record["id"] for h in benefit_hits
-        ]
+            return no_info, []
+
+        def name(r: dict[str, Any]) -> str:  # the knowledge base is Hebrew; English names exist for services
+            return (r.get("service_en") if lang == "en" else "") or r["service"]
+
+        lines = [f"• {name(h.record)}: {h.record['benefit']}" for h in benefit_hits]
+        return TEXT[lang]["fallback_intro"] + "\n" + "\n".join(lines), [h.record["id"] for h in benefit_hits]
 
     # ------------------------------------------------------------------ egress
     def _origin_guard(self, req, refmap: RefMap, state: ChatState) -> None:

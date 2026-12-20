@@ -20,6 +20,7 @@ class ErrorCode(StrEnum):
     PROVIDER_AUTH = "PROVIDER_AUTH"
     PROVIDER_NOT_FOUND = "PROVIDER_NOT_FOUND"
     PROVIDER_BAD_RESPONSE = "PROVIDER_BAD_RESPONSE"
+    CONTENT_FILTERED = "CONTENT_FILTERED"
     PRIVACY_BLOCKED = "PRIVACY_BLOCKED"
     BUDGET_EXCEEDED = "BUDGET_EXCEEDED"
     LIVE_DISABLED = "LIVE_DISABLED"
@@ -44,6 +45,7 @@ HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.PROVIDER_AUTH: 502,
     ErrorCode.PROVIDER_NOT_FOUND: 502,
     ErrorCode.PROVIDER_BAD_RESPONSE: 502,
+    ErrorCode.CONTENT_FILTERED: 422,
     ErrorCode.PRIVACY_BLOCKED: 422,
     ErrorCode.BUDGET_EXCEEDED: 429,
     ErrorCode.LIVE_DISABLED: 503,
@@ -91,6 +93,10 @@ MESSAGES: dict[ErrorCode, dict[str, str]] = {
     ErrorCode.PROVIDER_BAD_RESPONSE: {
         "en": "The AI service returned an unusable response.",
         "he": "שירות ה-AI החזיר תשובה לא שמישה.",
+    },
+    ErrorCode.CONTENT_FILTERED: {
+        "en": "This request was blocked by the AI service's content safety filter. Please rephrase.",
+        "he": "הבקשה נחסמה על ידי מסנן הבטיחות של שירות ה-AI. אנא נסחו מחדש.",
     },
     ErrorCode.PRIVACY_BLOCKED: {
         "en": "For your privacy, this input could not be sent to the AI model. Please rephrase.",

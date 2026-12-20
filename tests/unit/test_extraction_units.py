@@ -379,3 +379,122 @@ async def test_consistent_mapping_needs_no_second_call():
     data, report, _ = await Extractor(gw, _NoMetrics()).extract(_address_row_layout())
     assert len(gw.requests) == 1 and report.model_route["escalation_reason"] is None
     assert data["address"]["apartment"] == "7" and label_conflicts is not None
+
+
+# ---- one printed value fills one table cell (manual live finding: apartment number also returned as entrance) ----
+class _MappingGateway(_StubGateway):
+    """Returns the form produced by ``mapping(by_header)`` - by_header maps a column header to its reference."""
+
+    def __init__(self, mapping):
+        super().__init__(fix_on_note=False)
+        self.mapping = mapping
+
+    async def chat(self, req):
+        import json as _json
+
+        from shared.contracts.gateway import AttemptInfo, GatewayChatResponse, Usage
+
+        self.requests.append(req)
+        doc = _json.loads(req.messages[1].content.split(":", 1)[1])
+        by_header = {}
+        for s in doc["pages"][0]["segments"]:
+            if "near_labels" in s:
+                by_header.setdefault(s["near_labels"]["above"], s["text"])
+        form = empty_form()
+        self.mapping(form, by_header)
+        return GatewayChatResponse(
+            content=_json.dumps(form),
+            model_alias="full",
+            route_reason="extract:complex",
+            mode="mock",
+            attempts=[AttemptInfo(model_alias="full", status="ok", latency_ms=1)],
+            usage=Usage(input_tokens=1, output_tokens=1, cost_status="mock"),
+        )
+
+
+async def test_reference_duplicated_into_a_second_table_field_is_removed_without_a_second_call():
+    from services.extraction.app.extractor import Extractor
+
+    def duplicate(form, h):
+        form["address"]["apartment"] = h["דירה"]
+        form["address"]["entrance"] = h["דירה"]  # the same printed occurrence, returned twice
+        form["address"]["city"] = h["יישוב"]
+
+    gw = _MappingGateway(duplicate)
+    data, report, _ = await Extractor(gw, _NoMetrics()).extract(_address_row_layout())
+    assert (data["address"]["apartment"], data["address"]["entrance"], data["address"]["city"]) == (
+        "7",
+        "",
+        "רעננה",
+    )
+    assert len(gw.requests) == 1  # decided by geometry, no corrective model call
+    by_path = {f.path: f for f in report.fields}
+    assert by_path["address.entrance"].warnings == ["duplicate_of_other_column"]
+    assert by_path["address.entrance"].status is FieldStatus.REJECTED_UNSUPPORTED
+    assert (
+        by_path["address.apartment"].status is FieldStatus.EXTRACTED
+        and not by_path["address.apartment"].warnings
+    )
+
+
+def _two_equal_cells_layout() -> Layout:
+    """Entrance and apartment really contain the same text: two printed occurrences, two references."""
+    headers = [W("כניסה", 510, 407, 550, 418), W("דירה", 431, 407, 465, 418), W("יישוב", 266, 407, 301, 418)]
+    values = [W("7", 523, 424, 537, 439), W("7", 408, 424, 422, 439), W("רעננה", 169, 427, 257, 440)]
+    return Layout(pages=[Page(1, lines=[Line([w]) for w in headers + values])], source="t")
+
+
+async def test_two_cells_with_the_same_text_are_both_kept():
+    from services.extraction.app.extractor import Extractor
+
+    def both(form, h):
+        assert h["כניסה"] != h["דירה"]  # each OCR occurrence has its own reference
+        form["address"]["entrance"], form["address"]["apartment"] = h["כניסה"], h["דירה"]
+
+    gw = _MappingGateway(both)
+    data, report, _ = await Extractor(gw, _NoMetrics()).extract(_two_equal_cells_layout())
+    assert (data["address"]["entrance"], data["address"]["apartment"]) == ("7", "7")
+    assert len(gw.requests) == 1 and all(not f.warnings for f in report.fields)
+
+
+def test_duplicate_rule_only_removes_what_the_header_owner_already_holds():
+    from services.extraction.app.document import build_safe_document
+    from services.extraction.app.extractor import drop_duplicated_references
+    from shared.privacy.refs import RefMap
+
+    doc = build_safe_document(_address_row_layout(), RefMap())
+    ref = {s.near.get("above"): s.text for s in doc.segments if s.near.get("above")}
+    apt, city = ref["דירה"], ref["יישוב"]
+
+    def run(**address):
+        form = empty_form()
+        form["address"].update(address)
+        return drop_duplicated_references(doc, form), form["address"]
+
+    # misplaced but NOT duplicated: nothing is removed (the corrective round / warning handles it)
+    assert run(entrance=apt) == ([], {**empty_form()["address"], "entrance": apt})
+    # the header's own field holds a different reference: nothing is removed
+    changed, address = run(entrance=apt, apartment=city)
+    assert changed == [] and address["entrance"] == apt
+    # duplicated: removed from the field that is not under its header, other content of that field is kept
+    changed, address = run(entrance=f"{city} {apt}", apartment=apt)
+    assert changed == ["address.entrance"] and address["entrance"] == city and address["apartment"] == apt
+    # fields outside the single-cell table are never touched
+    form = empty_form()
+    form["address"]["apartment"], form["accidentDescription"] = apt, apt
+    assert drop_duplicated_references(doc, form) == [] and form["accidentDescription"] == apt
+
+
+async def test_rejected_value_without_a_second_call_is_not_reported_as_an_escalation():
+    """The GPT-4o route has no upward escalation: a value refused by the duplicate rule is listed under
+    rejected_fields, and ``escalation_reason`` stays empty because only one model call was made."""
+    from services.extraction.app.extractor import Extractor
+
+    def duplicate(form, h):
+        form["address"]["apartment"] = form["address"]["entrance"] = h["דירה"]
+
+    gw = _MappingGateway(duplicate)
+    _, report, _ = await Extractor(gw, _NoMetrics()).extract(_address_row_layout())
+    route = report.model_route
+    assert len(gw.requests) == 1 and route["escalation_reason"] is None
+    assert route["attempts"][0]["rejected_fields"] == ["address.entrance:duplicate_of_other_column"]

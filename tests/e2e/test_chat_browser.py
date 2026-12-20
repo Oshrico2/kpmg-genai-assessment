@@ -133,3 +133,15 @@ def test_each_correction_in_review_updates_the_displayed_card(browser, services)
     assert f.inner_text('[data-testid="review-age"]') == "42"
     assert f.inner_text('[data-testid="review-lastName"]') == "Shalev"
     ctx.close()
+
+
+def test_privacy_notice_follows_the_chat_language(browser, services):
+    """Manual finding: the privacy notice stayed in English after the chat was switched to Hebrew (it was rendered
+    by the page, which only follows the sidebar language). It now lives in the chat component."""
+    ctx, page, frame = open_chat(browser, services)
+    notice = frame.locator('[data-testid="privacy-notice"]')
+    assert notice.inner_text().startswith("Privacy:")
+    frame.click('[data-testid="lang-toggle"]')
+    assert notice.inner_text().startswith("פרטיות:")
+    assert "Privacy: names and identifiers" not in page.inner_text("body")  # no second, untranslated copy
+    ctx.close()
