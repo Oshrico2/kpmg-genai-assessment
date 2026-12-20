@@ -32,5 +32,6 @@ markers = [
   "e2e: browser end-to-end tests (require playwright browsers and local services)",
   "realdata: tests that need the local KPMG assignment files (skipped if absent)",
   "live: tests that call real Azure (never run by default)",
+  "strict_id: run with CHAT_STRICT_ID_CHECKSUM=true (Israeli ID check digit enforced)",
 ]
 addopts = "-m 'not live and not e2e'"

@@ -1,27 +1,40 @@
 # Limitations and future work
 
-## Live verification status (final)
-- Done (owner-approved, capped; 308 model/embedding + 16 OCR calls in total): preflight, live index, model
-  comparison, error attribution, RAG calibration, unseen hold-out, live UI smoke test, final chat eval (round 4) and
-  the **final 15-document extraction eval of the final implementation (0.956 exact on answerable)**, plus a ×3 live
-  re-test of the ID-correction fix (corrected ID stored 3/3).
-- **Chat collection:** the final full live suite reached 27/27 fields and 4/4 reviews; the validation guard recovered
-  dropped values 3×. Each case ran once (small sample). Names are not covered by the guard (masked words have no
-  reliable label); a dropped name is recovered by the assistant asking again. A model that ignores the guard note fails
-  safe (incomplete profile, no review), at the cost of an extra user turn.
-- **Conversation context (round 7):** live 23/25 (single run): review corrections 16/16 (all 8 fields, HE/EN), reverts
-  2/2, bare answers 5/7 — mini ignored the code note on two bare ID+card answers. Follow-up fixes (asked order in the
-  inline note, order-mismatch rejection, guard round on GPT-4o) are mock-verified only; live re-test needs approval. The pending-question
-  detector is keyword based (HE/EN field names in the assistant's last question); unusual phrasings fall back to the
-  model. A user who wants an older value back must restate it (old references cannot overwrite a valid field).
-  Prompt v2 is longer (mock input tokens +28% per collection call).
-- The off-topic Q&A check was not executed in the final run (budget cap); it was verified live in rounds 3 and 4.
+## Live verification status (final, after the submission round of 2026-12-20)
+- All live work ran in owner-approved, capped rounds: 473 model/embedding calls and 22 OCR calls in total. The last
+  round used 48 of 50 approved model calls and 6 of 6 OCR calls.
+- **Extraction:** one run of 15 documents with the final pipeline: 0.991 exact match on answerable fields
+  (314/317), the three supplied sample forms 91/91. Ten field errors remain in that run:
+  - 6 false fills on the synthetic fixtures (previous round: 8): five in the section-5 medical fields and one in the
+    accident description, all on fields that are empty in the ground truth. The synthetic forms carry a "synthetic
+    test document" footer without any field label, which is the only unlabelled text on those pages and the likely
+    source (the returned values themselves are not stored, so this was not confirmed value by value). The new
+    prompt rule against unlabelled margin text did not remove it. The supplied forms have no such footer and show no
+    false fills; stray unlabelled text on a real scan could behave the same way.
+  - 2 job-type errors caused by OCR misreading one synthetic Hebrew word (also with high-resolution OCR).
+  - 2 errors on one hold-out scan (apartment number returned as entrance). The column-header check added afterwards
+    fixed it in a re-run of that document (30/30), which is **not** part of the 15-document figure.
+- **High-resolution OCR** was measured on 6 documents only (budget): clear gain on the three sample PDFs, no change
+  on three JPG scans. The other 9 evaluation documents were scored with their cached standard reads. Latency and
+  price of the add-on were not measured.
+- **Chat collection** now defaults to GPT-4o. The head-to-head covered 3 unlabelled-answer scenarios, each once per
+  model; both stored every field, mini needed a GPT-4o rescue round in 2 of 3. The full collection, context and
+  manual suites were last run live on GPT-4o mini (rounds 6–8) and were **not** repeated on GPT-4o or with the
+  9-digit ID rule; they pass in mock mode. With any 9 digits accepted as an ID, an unlabelled 9-digit number is
+  resolved by the order of the assistant's question, so an answer given in the opposite order is stored swapped
+  unless the user labels the numbers; the review step is where the user catches it.
+- **Q&A:** broad-category and other-plan questions passed 4/4 (HE/EN, each once). 3 of those 4 first answers were
+  rejected by the grounding check and answered by the escalation call; numbered lists were one cause (fixed), one of
+  two re-checked questions still escalated. Answers were correct; the cost is one extra GPT-4o call.
+  Off-topic questions were last verified live in rounds 3–4.
 - **Retrieval:** ADA-002 in-scope and off-topic similarity scores overlap; the threshold (0.765) keeps all relevant
-  answers and off-topic questions are declined by the QA step (verified live on one question per run). Hit@1 0.70.
-- **Remaining extraction errors:** section-5 medical-field false fills on two synthetic forms, OCR digit misreads over
-  pre-printed marks (phones), signature and entrance mapping errors, a few job-type/body-part errors.
-- Small samples (15 forms, few live conversations, 34 retrieval questions); unseen forms use clean typed
-  "handwriting"; temperature 0 does not make Azure outputs fully deterministic. Costs unknown (prices not verified).
+  answers and off-topic questions are declined by the QA step. Hit@1 0.70 before query expansion.
+- Small samples throughout (15 forms, a few dozen conversations, 34 + 22 + 4 retrieval/Q&A questions); most cases
+  ran once; unseen forms use clean typed "handwriting"; real handwritten forms were not tested. Temperature 0 does
+  not make Azure outputs fully deterministic.
+- Not run in this round: Docker Compose locally (no Docker on the development machine; built and smoke-tested in
+  CI) and a live smoke test through the browser UI after the last changes (last one: round 3). The live code path
+  was exercised through the service APIs by the eval runners.
 
 ## Known technical limitations
 - **Masking is best-effort.** Names that are frequent words, indirect identifiers and OCR errors are residual risks
@@ -38,8 +51,8 @@
 - Docker Compose was not run on the development machine (Docker not installed); it is built and smoke-tested in CI.
 
 ## Realistic next steps
-1. Run the approved live evals; calibrate the retrieval threshold and the extraction escalation signals on a
-   development subset; keep a held-out set.
-2. Add DI `ocrHighResolution`/key-value features only if evals show benefit (cost trade-off).
+1. Repeat every live suite several times on the final defaults for reliability statistics; test real handwritten
+   forms and more unseen layouts; measure high-resolution OCR on all documents, including latency and price.
+2. Give unlabelled page text (footers, stamps) its own segment kind so it can never be mapped to a field.
 3. Optional local NER (e.g. a Hebrew-capable model) as an additional masking layer, measured against the same set.
 4. Shared atomic budget (e.g. Azure-native quotas) and authenticated same-origin proxy before any remote hosting.

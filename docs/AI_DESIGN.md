@@ -15,9 +15,9 @@
 
 | Prompt | File | Purpose |
 |---|---|---|
-| `extract_v2` | `services/extraction/app/prompts/extract_v2.md` | map masked layout references to the exact form, using `near_labels` (v1 kept for comparison) |
-| `collect_user_v4` | `services/chat/app/prompts/collect_user_v4.md` | LLM-managed profile collection with tools |
-| `qa_v2` | `services/chat/app/prompts/qa_v2.md` | grounded Q&A from filtered sources, follow-up interpretation, search before "not available", JSON answer + `source_ids` |
+| `extract_v3` | `services/extraction/app/prompts/extract_v3.md` | map masked layout references to the exact form, using `near_labels`; column headers decide table fields, signature / job type / section 5 rules, unlabelled margin text is not a value (v1, v2 kept for comparison) |
+| `collect_user_v5` | `services/chat/app/prompts/collect_user_v5.md` | LLM-managed profile collection with tools |
+| `qa_v3` | `services/chat/app/prompts/qa_v3.md` | grounded Q&A from filtered sources, follow-up interpretation, complete lists for broad questions, other-plan questions answered for the user's own plan, search before "not available", JSON answer + `source_ids` |
 
 All prompts: treat inputs as untrusted data, never invent values, empty/"not available" over guessing, reply in the
 user's language (Hebrew/English). Prompt versions are sent to the Gateway and recorded in eval reports.
@@ -42,7 +42,20 @@ user's language (Hebrew/English). Prompt versions are sent to the Gateway and re
   RTL field boxes extend left), to its right on the same row and below it.
   Added after error attribution showed 43/49 live errors were mapping (not OCR) errors.
 - **Evidence rule for literal words:** a literal word inside a value is accepted only if it is visible in the same OCR
-  segment as the value's references; copied label text before/after the references is trimmed (warning).
+  segment as the value's references; copied label text before/after the references is trimmed (warning), while a
+  visible non-label character directly next to the references (an initial such as "D.") is kept.
+- **OCR:** `prebuilt-layout` with the `ocrHighResolution` add-on by default (measured, ADR-N); a resource that
+  rejects the add-on is read once more with plain layout and the report carries a warning.
+- **Document building (submission round):** a printed label glued to a mark by OCR ("חתימהX") stays template text;
+  words of one value that OCR returns as separate lines are joined when they sit on one row under the same column
+  header (keeps the reading order of left-to-right values in this right-to-left form) and never across headers;
+  the printed part of a mixed run ("<time> כאשר עבדתי ב") is row-label evidence for the value to its left; single
+  stray characters are not label evidence; selection marks that are not one of the form's options (list bullets of
+  the explanatory page) do not cause a page to be sent.
+- **Deterministic cross-checks after the model (ADR-O):** phone numbers with their complete length that do not
+  start with 0 get the leading 0 restored and flagged; a personal-details value mapped to a field although it is
+  printed under another field's column header triggers one corrective round (`label_conflict`) with a value-free
+  note, and is flagged `label_mismatch` if the model does not change it.
 - **Routing/escalation (measured policy):** every form goes to GPT-4o in one call. Round 2: smart cost ≈ mini + 4o
   for ≈ 4o quality on dense forms; round 4: mini escalated on 6/6 sparse forms and the 4o attempt was always selected. One escalation, only from mini, when the
   output fails the schema, a value was rejected by the evidence check, or an anchored field is empty although an
@@ -133,12 +146,19 @@ to superseded values, unrecognized bare answers and leaked hints such as "age (0
    name); the same two words restated when asked for the last name split a merged first name. What the message
    answers is judged against the profile at the START of the turn (live: the model had already stored both names as
    the last name in the same turn, and the guard saw a "valid" last name). A bare 9-digit number
-   while both ID and card are missing is mapped only if exactly one field accepts it (e.g. it fails the ID checksum ->
-   card); otherwise the note tells the model it WAS given and to store it from context or ask which one it is.
+   while both ID and card are missing is mapped only if exactly one field accepts it (with
+   `CHAT_STRICT_ID_CHECKSUM=true`: it fails the ID checksum -> card); otherwise - always in the default mode, where
+   any 9 digits are a valid ID - the note tells the model it WAS given and to store it from context or ask which.
 12. *Conversation (v4):* small talk is answered briefly and warmly before collecting; related fields are asked
    together; internal steps are never narrated ("updated successfully").
 
-Prompt `collect_user_v4` states the conversation, name, partial-update, pending-question, internal-feedback and
+13. *ID rule (submission round):* the assignment asks for a valid 9-digit ID, so any 9 digits are accepted; the
+   Israeli check digit is an opt-in (`CHAT_STRICT_ID_CHECKSUM`, request-scoped). Unlabelled ID + card answers are
+   mapped by the order of the assistant's question.
+14. *Model (submission round):* collection runs on GPT-4o (`CHAT_COLLECT_MODEL=full`); measured head-to-head, mini
+   needed the guard's GPT-4o round in 2 of 3 unlabelled-answer scenarios. `mini` keeps the escalation design above.
+
+Prompt `collect_user_v5` states the conversation, name, partial-update, pending-question, internal-feedback and
 code-status rules.
 Tests: `tests/integration/test_chat_context.py` (shared scenario set `evals/fixtures/chat_context_cases.py`: 8 fields ×
 HE/EN review corrections, 7 bare-answer cases, 2 revert cases; plus scripted "live failure mode" models); a mutation
@@ -161,6 +181,11 @@ repeated protocol errors → one escalation (`tool_protocol_error`).
 - **Query:** deterministic filter to the **validated** HMO and tier (plus tier-agnostic contact/overview records) →
   cosine ranking with stable tie-break → top-4 above a threshold (mock 0.10; live **0.765**, calibrated on 36 labeled
   queries — ADA-002 in-/out-of-scope scores overlap, so off-topic questions are also handled by the prompt and checks). No evidence → the model says the information is not in the knowledge base.
+- **Category completion (submission round, ADR-P):** when retrieval found evidence, the remaining services of the
+  best hit's category for the same HMO and tier are appended (ranked by the same query vector; a category has six
+  services per plan). Broad questions ("which dental benefits do I have?") get the whole category instead of a
+  top-4 slice; an off-topic question still gets nothing because completion only runs after a hit above the
+  threshold. `RAG_EXPAND_CATEGORY=false` switches it off.
 - **Context-aware query rewriting (round 9):** previously any question under 6 words was embedded *together with* the
   previous question; after a question about another service the old topic dominated the single vector and the newly
   named service fell out of the top-4 (owner, Maccabi silver: "ומה לגבי טיפולי שורש?" → "not available"; mock space:
@@ -180,20 +205,21 @@ repeated protocol errors → one escalation (`tool_protocol_error`).
   מרפאות שיניים"); built from the read-only records (36 services, 0 cross-matches; ambiguous single English words such
   as "pregnancy" are not keys), applied in `_retrieve` to every query including the model's own tool searches. Only
   public KB text is added; off-topic, ambiguous and plan-only questions are never expanded. Live: expected record first
-  in 18/18 cases (legacy 11/18 in the sources). Prompt `qa_v2`: interpret follow-ups, check the
+  in 18/18 cases (legacy 11/18 in the sources). Prompt `qa_v3`: interpret follow-ups, check the
   sources under any name and call `search_medical_services` before saying a named service is unavailable, clarify
-  genuinely ambiguous questions, answer other-HMO/tier questions for the user's own plan only.
+  genuinely ambiguous questions, list every service for broad questions, and answer other-HMO/tier questions for
+  the user's own plan while naming that plan and never stating another plan's benefit.
 - **Answer validation:** cited ids ⊆ provided sources; every number/percentage in the answer must appear in the cited
-  sources; otherwise one escalation, then a deterministic answer quoting the top sources. Citations are displayed with
-  file + service + tier.
+  sources (list ordinals such as "1." are layout and are ignored); otherwise one escalation, then a deterministic
+  answer quoting the top sources. Citations are displayed with file + service + tier.
 
 ## Routing, budgets, tokens
 
 | Purpose | Initial | Escalation (allowed reasons) |
 |---|---|---|
-| `collect_user` | mini | `tool_protocol_error` |
+| `collect_user` | **GPT-4o** (`CHAT_COLLECT_MODEL=full`, measured); with `mini`: GPT-4o mini | with `mini`: `tool_protocol_error`, `unapplied_user_values` |
 | `qa` | mini; full if `complexity=complex` (long/multi-question) | `ungrounded_answer` |
-| `extract` | **GPT-4o for every form** (measured: mini escalated on 6/6 sparse forms and never changed the output) | `schema_invalid`, `evidence_unmapped` (only when a run starts on mini, e.g. `mini_only`) |
+| `extract` | **GPT-4o for every form** (measured: mini escalated on 6/6 sparse forms and never changed the output) | `schema_invalid`, `evidence_unmapped` (only when a run starts on mini, e.g. `mini_only`); one same-model corrective round on `label_conflict` |
 | embeddings | ADA-002 | none |
 
 No router LLM. Retries: transient only (429/5xx/timeout), jittered exponential, `Retry-After` honored, total deadline.

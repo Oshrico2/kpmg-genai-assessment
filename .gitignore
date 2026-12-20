@@ -6,16 +6,14 @@
 *.key
 secrets/
 
-# ---- Assignment source material (kept local; redistribution not confirmed) --
+# ---- Local working material (the assignment ZIP and private planning notes stay local) --
+# phase1_data/ and phase2_data/ (the assignment's own sample forms and knowledge base) ARE committed so that a
+# fresh clone runs without manual copying.
 *.zip
 Home-Assignment-GenAI-KPMG*/
 .assignment_source/
 KPMG_Claude_Code_Implementation_Plan.md
 KPMG_GenAI_Design_Review*.html
-phase1_data/*
-!phase1_data/README.md
-phase2_data/*
-!phase2_data/README.md
 
 # ---- Uploaded documents, local runtime data, logs, metrics, ledgers ------
 uploads/
@@ -26,9 +24,10 @@ logs/
 metrics/
 usage_ledger*.json
 
-# ---- Generated knowledge index (derived from local KPMG HTML) ------------
+# ---- Generated knowledge index -------------------------------------------
+# knowledge/index_live/ (ADA-002 vectors of phase2_data) is committed: live mode works right after cloning.
+# knowledge/index/ holds offline mock vectors and is rebuilt locally on first mock run.
 knowledge/index/
-knowledge/index_live/
 
 # ---- Private eval inputs/outputs (labels of the supplied forms, live runs) -
 evals/private/

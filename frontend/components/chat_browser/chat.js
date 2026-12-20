@@ -42,7 +42,7 @@
 
   // ---- in-memory state (the ONLY copy of the conversation) ----
   let chatUrl = "";
-  let locale = "he";
+  let locale = "en";
   let state = emptyState();
   let display = [];          // [{role, text, sources}]
   let inFlight = false;
@@ -205,7 +205,7 @@
   window.StreamlitBridge.onRender(function (args) {
     chatUrl = args.chat_url || chatUrl;
     if (!initialized) {
-      locale = args.locale === "en" ? "en" : "he";
+      locale = args.locale === "he" ? "he" : "en";
       initialized = true;
       setFrame();
     }

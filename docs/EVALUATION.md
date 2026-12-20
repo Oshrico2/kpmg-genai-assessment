@@ -6,6 +6,104 @@
 > documents and the supplied assignment examples only. Small samples: read them as evidence of behavior, not as
 > statistically robust accuracy.
 
+## Submission round (round 10, 2026-12-20) — final state
+
+Approved budget: 50 model/embedding calls and 6 OCR calls. **Used: 48 and 6** (GPT-4o 29, GPT-4o mini 13, ADA-002 6;
+no rate-limit retries). Offline work came first; every live runner was dry-run in mock mode before a billed call.
+Everything in this section is **live** unless marked otherwise. Earlier sections below are the history of previous
+rounds and describe the code as it was then.
+
+### Document extraction — 15 documents, one run, final pipeline (`extract_v3`)
+
+| Set | Docs | Before (round 5, `extract_v2`) | After | Errors before → after |
+|---|---|---|---|---|
+| **All** | 15 | 0.956 (303/317) | **0.991 (314/317)** | 23 → 10 |
+| Supplied sample forms (`283_ex1–3.pdf`) | 3 | 0.934 (85/91) | **1.000 (91/91)** | 6 → 0 |
+| Synthetic PDF/JPG | 8 | 0.956 (151/158) | 0.987 (156/158) | 15 → 8 |
+| Unseen hold-out scans | 3 | 0.985 (67/68) | 0.985 (67/68) | 2 → 2 (different document, see below) |
+| Blank form | 1 | 35/35 empty | 35/35 empty | 0 → 0 |
+
+Exact match on answerable fields; errors = wrong + missed + false fill. After: precision 0.972 (314/323), false-fill
+rate 3.4% (7/208; before 4.3%, 9/208). 15 GPT-4o calls, one per document, 69,626 input / 5,431 output tokens,
+latency p50 2.2 s / p95 3.5 s (model step only; OCR came from cache).
+
+OCR input of the run: the 6 documents that have a high-resolution read (the three sample PDFs and three JPG scans)
+used it; the other 9 used their cached standard `prebuilt-layout` read — there was budget for 6 OCR calls, not 15.
+
+What changed, and which errors of the previous run are gone. The mapping of error to change is by field and
+document; model outputs are not stored, so it is an attribution, not a per-value proof:
+
+| Change (all generic, unit-tested with synthetic values) | Errors of the previous run that are gone |
+|---|---|
+| `ocrHighResolution` reads the phone digit boxes correctly | 3 mobile + 1 landline number on the sample forms |
+| Phone leading-zero repair (`leading_zero_restored`) for complete numbers that do not start with 0 | safety net for the same misread when high resolution is off or unavailable (unit-tested; not exercised by this run) |
+| Printed label glued to a mark by OCR ("חתימהX") stays template text | signature false fills: 2 → 0 (the glued label was visible as a "value" in one of the two documents) |
+| Row label inside a mixed OCR run ("<time> כאשר עבדתי ב") counts as evidence for the value to its left | job type on sample form 3 |
+| Prompt v3: a value under a column header belongs to that field "however short" (v2 said entrance is "often empty") | missed entrance (2) |
+| Words of one value returned as separate OCR lines are joined when they share a column header | English values in the digitally filled synthetic PDF: accident address 1 → 0, injured body part 2 → 0 (PDF and JPG) |
+| Visible initial next to the references is kept ("D. …") | signature with an initial: 2 → 0 |
+
+Remaining 10 errors (attribution: 7 false fills, 2 OCR, 1 mapping): 6 false fills on synthetic fixtures (five in
+section 5, one accident description — see [LIMITATIONS.md](LIMITATIONS.md)), 2 job-type errors from one misread
+synthetic Hebrew word, and 2 on one hold-out scan where the model returned the apartment number as the entrance
+although the masked document marks it as printed under "דירה".
+
+**Follow-up to that last error.** A column-header consistency check was added: when a personal-details value is
+mapped to a field but printed under another field's header, the model gets one corrective round with the exact,
+value-free finding. Offline check first: on all 21 cached reads the header predicts the ground-truth field for every
+personal-details value. Live re-run of the affected document: the model repeated the mistake, the check fired, the
+second answer was correct — **30/30, 2 calls**. This re-run is separate from the 15-document figure above.
+
+### High-resolution OCR vs plain layout (OCR level, no LLM)
+
+`python -m evals.runners.ocr_highres_compare` — share of ground-truth text values that are readable in the OCR
+output (checkbox fields excluded). Report: `evals/reports/ocr_highres_compare.json`.
+
+| Documents | Plain `prebuilt-layout` | With `ocrHighResolution` |
+|---|---|---|
+| 3 supplied sample PDFs | 79/83 | **83/83** |
+| 3 JPG scans (2 synthetic, 1 unseen) | 79/80 | 79/80 |
+
+The four values plain layout misses on the sample PDFs are the phone numbers: the first digit box is returned as
+6 or 8 instead of 0. High resolution also reported list bullets of the explanatory page as selected marks; marks
+that are not one of the form's options no longer cause a page to be sent to the model. Decision: on by default, with
+a one-time fallback to plain layout if the resource rejects the add-on. Not measured: latency and price.
+
+### Chat — collection model (GPT-4o vs GPT-4o mini)
+
+`python -m evals.runners.collect_model_compare` — the unlabelled-answer scenarios (the only kind where mini failed
+in earlier live rounds): prepared state, the user answers with bare numbers, scored in code. Each case once per model.
+
+| Model | Cases passed | Provider calls | Rescue rounds on GPT-4o | Tokens in / out | Median latency |
+|---|---|---|---|---|---|
+| GPT-4o mini (escalation allowed) | 3/3 | 9 (7 mini + 2 GPT-4o) | 2 of 3 cases | 21,475 / 410 | 3.2 s |
+| GPT-4o | 3/3 | 6 | — | 13,650 / 179 | 2.7 s |
+
+A fourth scenario was skipped by the call cap. Both routes stored every field; mini got there only with the
+validation guard's GPT-4o round in two of three cases. Decision: collection runs on GPT-4o (`CHAT_COLLECT_MODEL=full`).
+This is a small sample; the full collection suites were not repeated on GPT-4o.
+
+### Chat — broad and other-plan questions (`qa_v3`, category-complete retrieval)
+
+`python -m evals.runners.qa_plan_eval` — expectations are computed from the KB records.
+
+| Case | Result |
+|---|---|
+| HE, Maccabi Silver: "אילו הטבות מגיעות לי במרפאות שיניים?" | all 6 dental services reached the model and all 6 are in the answer, 6 citations |
+| EN, Clalit Gold: "Which alternative medicine benefits do I have?" | 6/6 services in the answer, 6 citations |
+| HE, Maccabi Silver asks about Gold (root canal) | names Maccabi + Silver, gives the Silver benefit, no Gold number |
+| EN, Meuhedet Bronze asks about Clalit Gold (acupuncture) | names Meuhedet + Bronze, gives the Bronze benefit, no Clalit number |
+
+4/4, 0 citations outside the user's plan. 11 calls for 4 questions: three first answers were rejected by the
+grounding check and answered by the GPT-4o escalation. One cause was numbered lists (list ordinals counted as
+ungrounded numbers) — fixed; on re-check of the two broad questions one still escalated (5 calls, 2/2 correct).
+
+### Offline verification after the round
+
+337 unit/integration tests and 7 browser tests pass; mock suites: collection 1.0, context 25/25, manual 12/12,
+follow-up 22/22 on the real KB. The live code path was exercised through the service APIs by the runners above; a
+live smoke test through the browser UI was not repeated after the last changes.
+
 ## Follow-up and ambiguous Q&A questions (round 9 — context-aware retrieval, live-validated)
 
 Owner's manual RAG test (Maccabi silver): "ומה לגבי טיפולי שורש?" was answered "not available", while the explicit

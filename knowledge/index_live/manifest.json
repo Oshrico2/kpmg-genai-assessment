@@ -1,0 +1,19 @@
+{
+ "fingerprint": "1c839df0f53a3279",
+ "embedding_mode": "live",
+ "embedding_deployment_alias": "text-embedding-ada-002",
+ "dimensions": 1536,
+ "records": 348,
+ "parser_version": "kb-parser-1.2",
+ "source_files": {
+  "alternative_services.html": "eb9400fffc82f74f522ba92bbed0c985932ef828e47377a5f1aee8c758c47815",
+  "communication_clinic_services.html": "c66d3a8f184d86da6cd873c9c9c5338079e019562f7e5eaba3eb275681a8dfd9",
+  "dentel_services.html": "1201acdfb25e5090faf3b63f88c763a5f26493ad94f5fae9267558102f4cfa33",
+  "optometry_services.html": "12d691960881969846d6719990221122923e54a6c22924ed4e61a09ff5369e03",
+  "pragrency_services.html": "f8a763eca838b636936301862979428fb1bba5c5cdcd7dc8bedcca7f3fef57b7",
+  "workshops_services.html": "0f16f98aba8254538037c429ff6c26a5026f86100322b943423deb3378a77395"
+ },
+ "warnings": [],
+ "embedding_input_tokens": 46434,
+ "built_at": "2026-12-18T10:37:21Z"
+}

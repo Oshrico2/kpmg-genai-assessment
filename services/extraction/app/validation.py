@@ -12,7 +12,7 @@ import re
 from typing import Any
 
 from shared.contracts.extraction import FieldReport, FieldStatus, empty_form, get_leaf, leaf_paths, set_leaf
-from shared.forms.form283 import CHECKBOX_FIELDS, DATE_FIELDS
+from shared.forms.form283 import CHECKBOX_FIELDS, DATE_FIELDS, label_words
 from shared.privacy.israeli_id import is_valid_israeli_id
 from shared.privacy.refs import TOKEN_RE, RefMap, UnknownRefError
 
@@ -65,10 +65,10 @@ def restore_with_evidence(
             )
             continue
         notes: list[str] = []
-        outside = raw[: matches[0].start()] + " " + raw[matches[-1].end() :]
-        if WORD.search(outside):
+        start, end = _extend_over_visible_text(raw, matches, segment_words)
+        if WORD.search(raw[:start] + " " + raw[end:]):
             notes.append("trimmed_adjacent_label_text")
-        core = raw[matches[0].start() : matches[-1].end()]
+        core = raw[start:end]
         try:
             found = refmap.tokens_in(core)
             value = refmap.restore(core)
@@ -103,6 +103,50 @@ def restore_with_evidence(
         )
     _format_checks(result, reports)
     return result, reports
+
+
+def _extend_over_visible_text(
+    raw: str, matches: list[re.Match[str]], segment_words: dict[str, set[str]]
+) -> tuple[int, int]:
+    """Span of the value inside ``raw``: from the first to the last reference, extended over directly adjacent
+    literal words that are visibly part of the same OCR segment and are not printed form labels - e.g. the initial in
+    "D. [[W3_x]]" (single letters stay visible in the masked document). Copied label text is still trimmed."""
+    labels = label_words()
+    start, end = matches[0].start(), matches[-1].end()
+    first_seg = segment_words.get(matches[0].group(0), set())
+    last_seg = segment_words.get(matches[-1].group(0), set())
+    for m in reversed(list(WORD.finditer(raw[:start]))):
+        if m.group(0) in first_seg and m.group(0) not in labels:
+            start = m.start()
+        else:
+            break
+    offset = end
+    for m in WORD.finditer(raw[offset:]):
+        if m.group(0) in last_seg and m.group(0) not in labels:
+            end = offset + m.end()
+        else:
+            break
+    # keep the punctuation that closes a trailing literal ("... J.") but nothing beyond it
+    while end < len(raw) and end > matches[-1].end() and raw[end] in ".'\"׳״":
+        end += 1
+    return start, end
+
+
+def _restore_leading_zero(
+    result: dict[str, Any], reports: dict[str, FieldReport], path: str, full: str
+) -> None:
+    """Israeli phone numbers start with 0. The form pre-prints a mark in the first digit box and OCR regularly
+    returns that first digit as another digit ("6502474947" for 050-2474947). When the number has its complete
+    length and becomes a well-formed number once the first digit is 0, the 0 is restored and the field is flagged
+    (``leading_zero_restored``) so the correction is visible in the validation report. Any other shape - too short,
+    too long, country code - is left exactly as read and only gets the format warning."""
+    value = result[path]
+    digits = _digits(value)
+    if not digits or digits[0] == "0" or not re.fullmatch(full, "0" + digits[1:]):
+        return
+    first = next(i for i, c in enumerate(value) if c.isdigit())
+    result[path] = value[:first] + "0" + value[first + 1 :]
+    _warn(reports, path, "leading_zero_restored")
 
 
 def _digits(s: str) -> str:
@@ -164,6 +208,8 @@ def _format_checks(result: dict[str, Any], reports: dict[str, FieldReport]) -> N
     if injury and filled_on and filled_on < injury:
         _warn(reports, "formFillingDate.year", "form_filled_before_injury")
 
+    _restore_leading_zero(result, reports, "mobilePhone", r"05\d{8}")
+    _restore_leading_zero(result, reports, "landlinePhone", r"0\d{8,9}")
     mob = result["mobilePhone"]
     if mob and not re.fullmatch(r"05\d{8}", _digits(mob)):
         _warn(reports, "mobilePhone", "mobile_format_unexpected")

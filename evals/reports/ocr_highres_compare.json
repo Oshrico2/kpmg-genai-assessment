@@ -1,0 +1,143 @@
+{
+ "run_at": "2026-12-20T09:19:29Z",
+ "billed_ocr_calls": 6,
+ "method": "ground-truth text values readable in the OCR output (checkbox fields excluded); no LLM involved",
+ "totals": {
+  "standard": {
+   "readable": 158,
+   "text_fields": 163
+  },
+  "high_resolution": {
+   "readable": 162,
+   "text_fields": 163
+  }
+ },
+ "documents": [
+  {
+   "document": "283_ex1.pdf",
+   "standard": {
+    "text_fields": 27,
+    "readable": 26,
+    "not_readable": [
+     "mobilePhone"
+    ],
+    "words": 458,
+    "mean_confidence": 0.969,
+    "selected_marks": 3
+   },
+   "high_resolution": {
+    "text_fields": 27,
+    "readable": 27,
+    "not_readable": [],
+    "words": 457,
+    "mean_confidence": 0.9723,
+    "selected_marks": 11
+   }
+  },
+  {
+   "document": "283_ex2.pdf",
+   "standard": {
+    "text_fields": 27,
+    "readable": 26,
+    "not_readable": [
+     "mobilePhone"
+    ],
+    "words": 453,
+    "mean_confidence": 0.9689,
+    "selected_marks": 3
+   },
+   "high_resolution": {
+    "text_fields": 27,
+    "readable": 27,
+    "not_readable": [],
+    "words": 452,
+    "mean_confidence": 0.9751,
+    "selected_marks": 11
+   }
+  },
+  {
+   "document": "283_ex3.pdf",
+   "standard": {
+    "text_fields": 29,
+    "readable": 27,
+    "not_readable": [
+     "landlinePhone",
+     "mobilePhone"
+    ],
+    "words": 459,
+    "mean_confidence": 0.9692,
+    "selected_marks": 3
+   },
+   "high_resolution": {
+    "text_fields": 29,
+    "readable": 29,
+    "not_readable": [],
+    "words": 457,
+    "mean_confidence": 0.9731,
+    "selected_marks": 11
+   }
+  },
+  {
+   "document": "syn_he_full.jpg",
+   "standard": {
+    "text_fields": 29,
+    "readable": 28,
+    "not_readable": [
+     "jobType"
+    ],
+    "words": 128,
+    "mean_confidence": 0.9621,
+    "selected_marks": 3
+   },
+   "high_resolution": {
+    "text_fields": 29,
+    "readable": 28,
+    "not_readable": [
+     "jobType"
+    ],
+    "words": 138,
+    "mean_confidence": 0.9568,
+    "selected_marks": 3
+   }
+  },
+  {
+   "document": "syn_en_full.jpg",
+   "standard": {
+    "text_fields": 24,
+    "readable": 24,
+    "not_readable": [],
+    "words": 133,
+    "mean_confidence": 0.9735,
+    "selected_marks": 3
+   },
+   "high_resolution": {
+    "text_fields": 24,
+    "readable": 24,
+    "not_readable": [],
+    "words": 133,
+    "mean_confidence": 0.9732,
+    "selected_marks": 3
+   }
+  },
+  {
+   "document": "unseen_he_full.jpg",
+   "standard": {
+    "text_fields": 27,
+    "readable": 27,
+    "not_readable": [],
+    "words": 246,
+    "mean_confidence": 0.9735,
+    "selected_marks": 3
+   },
+   "high_resolution": {
+    "text_fields": 27,
+    "readable": 27,
+    "not_readable": [],
+    "words": 246,
+    "mean_confidence": 0.9747,
+    "selected_marks": 3
+   }
+  }
+ ],
+ "note": "Totals over 6 documents: 3 supplied sample PDFs + 3 JPG scans (2 synthetic, 1 unseen hold-out). 6 billed high-resolution OCR calls in two runs on 2026-12-20; standard OCR from earlier cached runs."
+}

@@ -96,6 +96,7 @@ def make_fake(scenario: str):
     return fake_collect
 
 
+@pytest.mark.strict_id
 @pytest.mark.parametrize("scenario", ["stale", "omit"])
 async def test_corrected_id_is_stored(chat, capture, monkeypatch, scenario):
     monkeypatch.setattr(mock_mod.MockProvider, "_collect", make_fake(scenario))
@@ -134,6 +135,7 @@ def _refmap_with(values: dict[str, str]) -> tuple[RefMap, dict[str, str]]:
     return m, {k: m.add(v, RefKind.DIGITS, "user:cur") for k, v in values.items()}
 
 
+@pytest.mark.strict_id
 def test_guard_detects_only_labelled_valid_unstored_identifiers():
     m, t = _refmap_with({"id": "000000018", "bad": "123456789", "card": "012345678", "age": "30"})
     state = ChatState()

@@ -194,3 +194,98 @@ async def test_embedding_input_carries_the_kb_label(chat_app_client, capture):
     await turn(client, b1["state"], "ומה לגבי טיפולי שורש?", locale="he")
     embeds = [kw for op, kw in capture.calls if op == "embeddings"]
     assert embeds[0]["input"][0].startswith("טיפולי שורש? | טיפולי שורש (Root canal treatment)")
+
+
+# ------------------------------------------------------------------------------- category completion (broad questions)
+def _sources_sent_to_model(capture) -> list[dict]:
+    """The CONTEXT_JSON sources of the last Q&A chat request, exactly as the provider received them."""
+    chats = [kw for op, kw in capture.calls if op != "embeddings"]
+    ctx = next(
+        m["content"]
+        for m in chats[-1]["messages"]
+        if m["role"] == "system" and str(m["content"]).startswith("CONTEXT_JSON:")
+    )
+    return json.loads(ctx[len("CONTEXT_JSON:") :])["sources"]
+
+
+@pytest.mark.parametrize(
+    ("question", "locale"),
+    [("אילו הטבות יש לי במרפאות שיניים?", "he"), ("Which dental benefits do I have?", "en")],
+)
+async def test_broad_question_gets_every_service_of_the_category_for_the_users_plan(
+    chat_app_client, capture, synthetic_index, question, locale
+):
+    from services.chat.app.rag import load_index
+
+    app, client = chat_app_client
+    code, body = await turn(client, _qa_state(app), question, locale=locale)
+    assert code == 200, body
+    sent = _sources_sent_to_model(capture)
+    idx = load_index(synthetic_index)
+    dental = {
+        r["id"]
+        for r in idx.records
+        if r["kind"] == "benefit"
+        and r["file"] == "dentel_services.html"
+        and (r["hmo"], r["tier"]) == ("maccabi", "silver")
+    }
+    assert len(dental) == 6 and dental <= {
+        s["id"] for s in sent
+    }  # the top-4 cut-off no longer hides services
+    # the deterministic plan filter still holds for every added record
+    assert all(idx.by_id[s["id"]]["hmo"] in ("maccabi", None) for s in sent)
+    assert all(idx.by_id[s["id"]]["tier"] in ("silver", None) for s in sent)
+
+
+async def test_category_completion_never_lends_evidence_to_an_off_topic_question(chat_app_client, capture):
+    app, client = chat_app_client
+    _, body = await turn(client, _qa_state(app), "מה מזג האוויר מחר בתל אביב?", locale="he")
+    assert body["sources"] == []
+    assert _sources_sent_to_model(capture) == []
+
+
+async def test_category_completion_can_be_switched_off(chat_settings, gateway_client, capture):
+    off = chat_settings.model_copy(update={"rag_expand_category": False})
+    app = chat_app(off, gateway=gateway_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://chat") as client:
+        await turn(client, _qa_state(app), "Which dental benefits do I have?", locale="en")
+    assert len(_sources_sent_to_model(capture)) <= off.rag_top_k + 2
+
+
+def test_qa_prompt_covers_broad_questions_and_other_plans():
+    from services.chat.app.orchestrator import QA_PROMPT_VERSION, _prompt
+
+    text = _prompt(QA_PROMPT_VERSION)
+    assert "List each service" in text and "names their HMO and tier" in text
+    assert "Never state, compare" in text
+
+
+@pytest.mark.parametrize(("model", "expected"), [("mini", "mini"), ("full", "full")])
+async def test_collection_model_is_configurable(chat_settings, gateway_client, capture, model, expected):
+    s = chat_settings.model_copy(update={"collect_model": model})
+    app = chat_app(s, gateway=gateway_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://chat") as client:
+        code, body = await turn(client, {}, "Hi, I'm Dana Rosenfeld, female, 34")
+    assert code == 200, body
+    models = {kw.get("model") for op, kw in capture.calls if op != "embeddings"}
+    assert len(models) == 1 and expected in next(iter(models))
+
+
+def test_grounding_check_ignores_list_ordinals_but_not_invented_numbers():
+    from services.chat.app.orchestrator import ChatOrchestrator
+
+    allowed = {
+        "a": Hit({"id": "a", "text": "סתימות: 50% הנחה"}, 0.9),
+        "b": Hit({"id": "b", "text": "טיפולי שורש: 40% הנחה, אחריות ל-3 שנים"}, 0.9),
+    }
+    numbered = "1. סתימות: 50% הנחה\n2) טיפולי שורש: 40% הנחה, אחריות ל-3 שנים"
+    assert ChatOrchestrator._grounded(numbered, ["a", "b"], allowed)
+    assert not ChatOrchestrator._grounded("1. סתימות: 60% הנחה", ["a"], allowed)  # 60 is in no cited source
+    assert not ChatOrchestrator._grounded("סתימות: 50% הנחה, עד 7 טיפולים", ["a"], allowed)
+
+
+def test_production_defaults_for_collection_model_and_id_rule():
+    from services.chat.app.config import ChatSettings
+
+    s = ChatSettings(_env_file=None)
+    assert s.collect_model == "full" and s.strict_id_checksum is False and s.rag_expand_category is True

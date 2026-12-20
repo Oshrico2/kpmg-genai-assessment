@@ -57,10 +57,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - name: Build mock KB index from the synthetic fixture (supplied HTML is not in git)
+      - name: Build the offline mock KB index from phase2_data (no network)
         run: |
           pip install -r requirements/chat.txt
-          python -m knowledge.build_index --src tests/fixtures/kb
+          python -m knowledge.build_index
+      - name: The committed live index matches the committed HTML files (offline check)
+        run: python -m knowledge.verify_index --dir knowledge/index_live --expect-mode live
       - name: Build and start the stack (mock mode)
         run: docker compose up -d --build --wait --wait-timeout 180
       - name: Health and readiness (no Azure calls)

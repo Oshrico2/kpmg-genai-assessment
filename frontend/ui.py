@@ -3,16 +3,42 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
 
 import httpx
 import streamlit as st
 
-EXTRACTION_URL = os.getenv("EXTRACTION_URL", "http://127.0.0.1:8001")
-CHAT_INTERNAL_URL = os.getenv("CHAT_INTERNAL_URL", "http://127.0.0.1:8002")
-CHAT_PUBLIC_URL = os.getenv("CHAT_PUBLIC_URL", "http://localhost:8002")
-GATEWAY_URL = os.getenv("GATEWAY_URL", "http://127.0.0.1:8003")
-GATEWAY_TOKEN = os.getenv("GATEWAY_INTERNAL_TOKEN", "")
+
+def _dotenv() -> dict[str, str]:
+    """UI wiring values from the local .env (the FastAPI services read the same file through pydantic-settings)."""
+    out: dict[str, str] = {}
+    try:
+        lines = (Path(__file__).resolve().parent.parent / ".env").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        key, sep, value = line.partition("=")
+        if sep and not key.lstrip().startswith("#"):
+            out[key.strip()] = value.strip().strip("'\"")
+    return out
+
+
+_ENV = _dotenv()
+
+
+def _setting(name: str, default: str) -> str:
+    """Process environment first, then .env, then the default (empty values count as unset)."""
+    return os.getenv(name) or _ENV.get(name) or default
+
+
+EXTRACTION_URL = _setting("EXTRACTION_URL", "http://127.0.0.1:8001")
+CHAT_INTERNAL_URL = _setting("CHAT_INTERNAL_URL", "http://127.0.0.1:8002")
+CHAT_PUBLIC_URL = _setting("CHAT_PUBLIC_URL", "http://localhost:8002")
+GATEWAY_URL = _setting("GATEWAY_URL", "http://127.0.0.1:8003")
+GATEWAY_TOKEN = _setting("GATEWAY_INTERNAL_TOKEN", "")
+# Interface language on first load ("en" or "he"); the user can switch at any time in the sidebar / chat header.
+DEFAULT_LANG = "he" if _setting("UI_DEFAULT_LANG", "en").strip().lower() == "he" else "en"
 
 S: dict[str, dict[str, str]] = {
     "app_title": {"en": "KPMG GenAI Assessment", "he": "מטלת GenAI — KPMG"},
@@ -38,7 +64,7 @@ S: dict[str, dict[str, str]] = {
 
 
 def lang() -> str:
-    return st.session_state.get("ui_lang", "he")  # UI preference only — never chat data
+    return st.session_state.get("ui_lang", DEFAULT_LANG)  # UI preference only — never chat data
 
 
 def t(key: str) -> str:

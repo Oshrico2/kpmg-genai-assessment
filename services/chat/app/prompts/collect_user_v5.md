@@ -50,8 +50,9 @@ How to work:
   values than fields asked, or a value that fits none).
 - The tool validates in code and returns which fields are updated, invalid (with a reason code) or missing. If a
   field is rejected because you used the wrong reference (hint), immediately call the tool again with the correct
-  reference. Otherwise ask the user again, explaining briefly in plain words (an ID must be 9 digits with a valid
-  check digit; a card number is 9 digits; age 0–120).
+  reference. Otherwise ask the user again, explaining briefly in plain words (an ID number is exactly 9 digits; a
+  card number is exactly 9 digits; age 0–120). Only if the tool reports the reason "checksum_failed" say that the
+  ID's check digit is not valid and ask them to re-check the number.
 - Tool results, reason codes, hints, references and digit counts are INTERNAL: never show them to the user (never
   write things like "(0 digits)" or a reference token).
 - When every field is valid, call request_confirmation. The app then shows the user a read-only summary of their

@@ -14,9 +14,10 @@ import re
 from dataclasses import dataclass, field
 
 from services.extraction.app.ocr.layout import Box, Layout, SelectionMark, Word
-from shared.forms.form283 import DOC_PREFIX, is_label_word, is_template_token
+from shared.forms.form283 import CHECKBOX_FIELDS, DOC_PREFIX, is_label_word, is_template_token
 from shared.privacy.refs import TOKEN_RE, RefKind, RefMap
 
+_OPTION_LABELS = frozenset().union(*CHECKBOX_FIELDS.values())
 SEGMENT_GAP = 22.0  # ~2% of page width (digit boxes are ~18 apart; label/value gaps are larger)
 TOKEN_SPLIT = re.compile(r"(\d+|[^\d\W]+(?:['׳\"״][^\d\W]+)*|\S)", re.UNICODE)
 
@@ -32,6 +33,9 @@ class Segment:
     near: dict[str, str] = field(
         default_factory=dict
     )  # printed labels geometrically adjacent (above/right/below)
+    # printed label words inside a "mixed" segment ("09:45 כאשר עבדתי ב" -> "כאשר עבדתי ב") and their box
+    label_text: str = ""
+    label_box: Box | None = None
 
 
 @dataclass
@@ -100,6 +104,55 @@ def _split_segments(words: list[Word]) -> list[list[Word]]:
         else:
             groups.append([w])
     return groups
+
+
+def _bbox(ws: list[Word]) -> Box:
+    return Box(
+        min(w.box.x0 for w in ws),
+        min(w.box.y0 for w in ws),
+        max(w.box.x1 for w in ws),
+        max(w.box.y1 for w in ws),
+    )
+
+
+def _is_printed(w: Word, page: int) -> bool:
+    return is_label_word(w.text) or is_template_token(page, w.text, w.box.cx, w.box.cy)
+
+
+def _merge_value_runs(groups: list[list[Word]], page: int) -> list[list[Word]]:
+    """Join filled-in word groups that sit next to each other on the same text row but were returned as separate
+    OCR lines (typical for digitally filled PDFs, where every word is its own line). Without this each word is a
+    segment of its own and a left-to-right value inside the right-to-left form ("Hanamal 12 Haifa") loses its reading
+    order. Only groups without any printed label word are joined, with the same gap limit as inside one OCR line, so
+    labels keep their own segments; neighbouring form cells stay apart because groups under different column
+    headers (first name | ID number, city | postal code) are never joined."""
+    headers = [
+        Segment("", page, _bbox(g), " ".join(w.text for w in g), "label")
+        for g in groups
+        if all(_is_printed(w, page) for w in g) and _is_label_evidence(" ".join(w.text for w in g))
+    ]
+    out: list[list[Word]] = []
+    for group in groups:
+        box = _bbox(group)
+        target = None
+        if not any(_is_printed(w, page) for w in group):
+            for prev in out:
+                pb = _bbox(prev)
+                same_row = abs(pb.cy - box.cy) <= 4 and min(pb.y1, box.y1) - max(pb.y0, box.y0) > 0
+                gap = max(box.x0 - pb.x1, pb.x0 - box.x1)
+                if (
+                    same_row
+                    and -2 <= gap <= SEGMENT_GAP
+                    and not any(_is_printed(w, page) for w in prev)
+                    and _label_above(box, headers) == _label_above(pb, headers)
+                ):
+                    target = prev
+                    break
+        if target is not None:
+            target.extend(group)
+        else:
+            out.append(list(group))
+    return out
 
 
 def _min_conf(ws: list[Word]) -> float | None:
@@ -204,39 +257,58 @@ def _overlap(a: Box, b: Box) -> float:
     return min(a.x1, b.x1) - max(a.x0, b.x0)
 
 
+def _label_above(box: Box, labels: list[Segment]) -> str | None:
+    """The printed label geometrically closest above ``box`` (usually its column header)."""
+    # candidates: labels just above that either overlap the value horizontally (centered boxes such as the
+    # date boxes) or whose right edge the value starts under (RTL text fields extending left)
+    above = [
+        lb
+        for lb in labels
+        if lb.box.y1 <= box.y0 + 4
+        and box.y0 - lb.box.y1 <= 45
+        and (_overlap(lb.box, box) > 0 or lb.box.x0 - 200 <= box.x1 <= lb.box.x1 + 15)
+    ]
+    if not above:
+        return None
+    return min(
+        above,
+        key=lambda lb: (
+            round((box.y0 - lb.box.y1) / 16),  # same printed row -> tie, overlap decides
+            -max(0.0, _overlap(lb.box, box)) / max(1.0, min(lb.box.x1 - lb.box.x0, box.x1 - box.x0)),
+            abs(lb.box.x1 - box.x1),
+        ),
+    ).text
+
+
+def _is_label_evidence(text: str) -> bool:
+    """Single stray characters (OCR noise such as a lone "ח") identify nothing and are not label evidence."""
+    return len(re.findall(r"[^\W\d_]", text)) >= 2
+
+
 def _attach_near_labels(segs: list[Segment]) -> None:
     """For each value/mixed segment, the nearest printed label above (column header), to the right on the same row
     (RTL row label) and directly below. Pure geometry; label text is template text.
 
     "above": prefer the label with the largest relative horizontal overlap (centered boxes, e.g. date boxes); RTL
     text fields start under their label's right edge and extend LEFT, so right-edge proximity is the fallback."""
-    labels = [s for s in segs if s.kind == "label" and not re.fullmatch(r"[\d\W_]*", s.text)]
+    labels = [s for s in segs if s.kind == "label" and _is_label_evidence(s.text)]
+    # Row labels printed inside a mixed segment: OCR may read "<time> כאשר עבדתי ב" as one run, which hides the label
+    # of the value to its left. Their printed part counts as a row label ("right") for OTHER segments.
+    inline = [
+        Segment(m.id, m.page, m.label_box, m.label_text, "label")
+        for m in segs
+        if m.kind == "mixed" and m.label_box is not None and len(m.label_text.split()) >= 2
+    ]
     for s in segs:
         if s.kind == "label":
             continue
         near: dict[str, str] = {}
-        # candidates: labels just above that either overlap the value horizontally (centered boxes such as the
-        # date boxes) or whose right edge the value starts under (RTL text fields extending left)
-        above = [
-            lb
-            for lb in labels
-            if lb.box.y1 <= s.box.y0 + 4
-            and s.box.y0 - lb.box.y1 <= 45
-            and (_overlap(lb.box, s.box) > 0 or lb.box.x0 - 200 <= s.box.x1 <= lb.box.x1 + 15)
-        ]
+        above = _label_above(s.box, labels)
         if above:
-            near["above"] = min(
-                above,
-                key=lambda lb: (
-                    round((s.box.y0 - lb.box.y1) / 16),  # same printed row -> tie, overlap decides
-                    -max(0.0, _overlap(lb.box, s.box))
-                    / max(1.0, min(lb.box.x1 - lb.box.x0, s.box.x1 - s.box.x0)),
-                    abs(lb.box.x1 - s.box.x1),
-                ),
-            ).text
+            near["above"] = above
         right = [
             lb
-            for lb in labels
+            for lb in [*labels, *(m for m in inline if m.id != s.id)]
             if abs(lb.box.cy - s.box.cy) <= 14 and lb.box.x0 >= s.box.x1 - 5 and lb.box.x0 - s.box.x1 <= 450
         ]
         if right:
@@ -259,21 +331,29 @@ def build_safe_document(layout: Layout, refmap: RefMap) -> SafeDocument:
     for page in layout.pages:
         page_segments: list[Segment] = []
         all_words: list[Word] = []
+        groups: list[list[Word]] = []
         for line in sorted(page.lines, key=lambda ln: (ln.box.cy, -ln.box.x0)):
             all_words.extend(line.words)
-            for group in _split_segments(line.words):
-                sid = f"p{page.number}s{len(page_segments) + 1}"
-                text, kind, refs = _mask_segment(group, page.number, refmap, f"ocr:{sid}", conf)
-                box = Box(
-                    min(w.box.x0 for w in group),
-                    min(w.box.y0 for w in group),
-                    max(w.box.x1 for w in group),
-                    max(w.box.y1 for w in group),
-                )
-                page_segments.append(Segment(sid, page.number, box, text, kind, refs))
+            groups.extend(_split_segments(line.words))
+        for group in _merge_value_runs(groups, page.number):
+            sid = f"p{page.number}s{len(page_segments) + 1}"
+            text, kind, refs = _mask_segment(group, page.number, refmap, f"ocr:{sid}", conf)
+            seg = Segment(sid, page.number, _bbox(group), text, kind, refs)
+            if kind == "mixed":
+                printed = [
+                    w for w in _order(group) if _is_printed(w, page.number) and re.search(r"\w", w.text)
+                ]
+                if printed:
+                    seg.label_text, seg.label_box = " ".join(w.text for w in printed), _bbox(printed)
+            page_segments.append(seg)
         _attach_near_labels(page_segments)
         page_boxes = _attach_checkbox_labels(page.number, page.marks, all_words)
-        has_values = any(s.kind != "label" for s in page_segments) or any(c["selected"] for c in page_boxes)
+        # A later page is sent only when something was filled in on it. Selection marks count only when they belong
+        # to one of the form's option lists: OCR (notably the high-resolution mode) also reports list bullets of the
+        # explanatory page as "selected" marks, and those are not answers.
+        has_values = any(s.kind != "label" for s in page_segments) or any(
+            c["selected"] and c["label"] in _OPTION_LABELS for c in page_boxes
+        )
         if has_values or page.number == 1:
             segments.extend(page_segments)
             checkboxes.extend(page_boxes)

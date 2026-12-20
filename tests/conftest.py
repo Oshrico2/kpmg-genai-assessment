@@ -62,13 +62,28 @@ def gateway_client(gateway):
     return GatewayClient("http://gateway", transport=httpx.ASGITransport(app=gateway))
 
 
+@pytest.fixture(autouse=True)
+def _id_checksum_mode(request):
+    """Default: any 9-digit ID is accepted. ``@pytest.mark.strict_id`` runs a test with CHAT_STRICT_ID_CHECKSUM=true
+    (also for direct calls of the validation helpers, which read the request-scoped setting)."""
+    from services.chat.app import profile as pv
+
+    token = pv.STRICT_ID_CHECKSUM.set(request.node.get_closest_marker("strict_id") is not None)
+    yield
+    pv.STRICT_ID_CHECKSUM.reset(token)
+
+
 @pytest.fixture
-def chat_settings(tmp_path, synthetic_index) -> ChatSettings:
+def chat_settings(request, tmp_path, synthetic_index) -> ChatSettings:
     return ChatSettings(
         _env_file=None,
         METRICS_DIR=str(tmp_path / "m"),
         KNOWLEDGE_INDEX_DIR=str(synthetic_index),
         CHAT_STATE_SECRET="test-secret",
+        CHAT_STRICT_ID_CHECKSUM=request.node.get_closest_marker("strict_id") is not None,
+        # the escalation paths (mini -> GPT-4o after a tool error / unapplied value) only exist for the mini route,
+        # so the suite runs it; the production default ("full") is covered by test_collection_model_is_configurable
+        CHAT_COLLECT_MODEL="mini",
     )
 
 

@@ -9,7 +9,9 @@ from shared.contracts.chat import Profile
     [
         ("idNumber", "000000018", "000000018", None),
         ("idNumber", "000-000-018", "000000018", None),
-        ("idNumber", "123456789", None, "checksum_failed"),
+        ("idNumber", "123456789", "123456789", None),  # default: any 9 digits (assignment wording)
+        ("idNumber", "1234567890", None, "not_9_digits"),
+        ("idNumber", "12345678a", None, "not_digits"),
         ("idNumber", "12345678", None, "not_9_digits"),
         ("cardNumber", "012345678", "012345678", None),
         ("cardNumber", "12345678", None, "not_9_digits"),
@@ -40,6 +42,13 @@ def test_field_checks(field, value, expected, reason):
     assert c.reason == reason
     if reason is None:
         assert c.value == expected
+
+
+@pytest.mark.strict_id
+def test_strict_mode_enforces_the_israeli_check_digit():
+    assert pv.check_field("idNumber", "123456789").reason == "checksum_failed"
+    assert pv.check_field("idNumber", "000000018").reason is None
+    assert pv.check_field("cardNumber", "123456789").reason is None  # the card number has no check digit
 
 
 def test_profile_completeness_distinguishes_zero_age():

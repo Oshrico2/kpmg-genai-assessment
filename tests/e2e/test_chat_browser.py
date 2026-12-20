@@ -56,7 +56,7 @@ def test_collect_review_confirm_qa_two_isolated_users_and_restart(browser, servi
     assert secret not in page1.url
 
     # A Streamlit rerun (sidebar language switch) must not remount the component / lose memory
-    page1.get_by_text("English").click()
+    page1.get_by_text("עברית").click()
     page1.wait_for_timeout(1500)
     f1 = page1.wait_for_selector('iframe[title*="chat_component"]').content_frame()
     assert f1.locator('[data-testid="msg-user"]').count() == 2

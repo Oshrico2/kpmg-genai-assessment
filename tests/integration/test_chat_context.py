@@ -365,6 +365,7 @@ async def test_order_mismatch_rejected_and_retried(chat, capture, monkeypatch):
     assert "asked for, in order: cardNumber, idNumber" in first_user  # asked order next to the values
 
 
+@pytest.mark.strict_id
 async def test_order_not_trusted_when_a_value_fails_validation(chat, monkeypatch):
     """Asked "ID and card?", user typed the card first: the "ID" fails its checksum, so no order mapping is forced and
     the model's (correct) swapped assignment is accepted."""

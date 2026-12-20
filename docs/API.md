@@ -34,15 +34,21 @@ Limits: 10 MB, 4 pages, PDF or JPEG by content. Response:
     "fields_with_warnings": 1, "rejected_values": 0,
     "fields": [{"path": "idNumber", "status": "extracted_with_warning", "evidence_refs": ["[[D12_ab12]]"],
                 "min_ocr_confidence": 0.97, "warnings": ["id_checksum_failed"]}],
-    "ocr": {"source": "azure-di:prebuilt-layout", "pages": 2, "pages_sent_to_llm": [1], "words": 412, "…": "…"},
-    "model_route": {"attempts": [{"model_alias": "mini", "route_reason": "extract:routine", "…": "…"}],
-                    "escalation_reason": null, "prompt_version": "extract_v1"},
+    "ocr": {"source": "azure-di:prebuilt-layout+ocrHighResolution", "pages": 2, "pages_sent_to_llm": [1], "words": 412, "…": "…"},
+    "model_route": {"attempts": [{"model_alias": "full", "route_reason": "extract:complex", "…": "…"}],
+                    "escalation_reason": null, "prompt_version": "extract_v3"},
     "note": "Runtime checks verify structure, evidence traceability and formats …"
   }
 }
 ```
 
 Field statuses: `extracted`, `extracted_with_warning`, `empty_no_evidence`, `rejected_unsupported`.
+Warnings worth knowing: `id_checksum_failed` / `id_not_9_digits` (the value is kept as read),
+`leading_zero_restored` (a complete phone number did not start with 0; the 0 was restored),
+`label_mismatch` (the value is printed under another field's column header and the model kept its mapping),
+`trimmed_adjacent_label_text`, `invalid_date`, `mobile_format_unexpected`; report-level
+`high_resolution_ocr_unavailable_used_standard`. `escalation_reason` may be `schema_invalid`, `evidence_unmapped`
+or `label_conflict`.
 
 ## Chat — `POST /v1/chat`
 

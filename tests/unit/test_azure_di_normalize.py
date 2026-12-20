@@ -71,3 +71,61 @@ def test_normalize_sdk_result_into_layout_and_safe_document():
     assert "שם משפחה" in msg and "כהנוביץ" not in msg
     tok = next(t for s in doc.segments for t in s.refs)
     assert m.get(tok).original == "כהנוביץ" and doc.ref_confidence[tok] == 0.91
+
+
+class _Poller:
+    def __init__(self, result):
+        self._result = result
+
+    async def result(self):
+        return self._result
+
+
+class _FakeClient:
+    """Stands in for the SDK client: rejects the high-resolution add-on with HTTP 400, accepts plain layout."""
+
+    def __init__(self, reject_features: bool):
+        self.reject_features = reject_features
+        self.calls: list[list | None] = []
+
+    async def begin_analyze_document(self, model_id, body, features=None):
+        from azure.core.exceptions import HttpResponseError
+
+        self.calls.append(features)
+        if features and self.reject_features:
+            err = HttpResponseError(message="unsupported feature")
+            err.status_code = 400
+            raise err
+        return _Poller(AnalyzeResult({"modelId": model_id, "content": "", "pages": []}))
+
+    async def close(self):
+        pass
+
+
+async def test_high_resolution_is_requested_and_falls_back_to_plain_layout_when_unavailable():
+    from services.extraction.app.ocr.azure_di import AzureLayoutOCR
+
+    ocr = AzureLayoutOCR(
+        "https://unit.cognitiveservices.azure.com", "k", "prebuilt-layout", high_resolution=True
+    )
+    await ocr.client.close()
+    ocr.client = _FakeClient(reject_features=False)
+    layout = await ocr.analyze(b"%PDF")
+    assert ocr.client.calls == [["ocrHighResolution"]] and layout.source.endswith("+ocrHighResolution")
+    assert layout.warnings == []
+
+    ocr.client = _FakeClient(reject_features=True)
+    layout = await ocr.analyze(b"%PDF")
+    assert ocr.client.calls == [["ocrHighResolution"], None]  # exactly one retry, without the add-on
+    assert layout.source == "azure-di:prebuilt-layout"
+    assert layout.warnings == ["high_resolution_ocr_unavailable_used_standard"]
+
+
+async def test_plain_layout_when_high_resolution_is_disabled():
+    from services.extraction.app.ocr.azure_di import AzureLayoutOCR
+
+    ocr = AzureLayoutOCR("https://unit.cognitiveservices.azure.com", "k", "prebuilt-layout")
+    await ocr.client.close()
+    ocr.client = _FakeClient(reject_features=True)
+    layout = await ocr.analyze(b"%PDF")
+    assert ocr.client.calls == [None] and layout.source == "azure-di:prebuilt-layout"

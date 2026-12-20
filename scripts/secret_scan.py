@@ -4,7 +4,7 @@
     python scripts/secret_scan.py --all      # all tracked files
 
 Checks: exact values of non-empty secret-like keys in the local .env, generic key/token patterns, Azure endpoints with
-real resource names, private key blocks, and the original assignment files.
+real resource names, private key blocks, and local-only files (.env, the assignment ZIP, private planning notes).
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ PATTERNS = {
     ),
     "bearer": re.compile(r"(?i)bearer\s+[A-Za-z0-9._\-]{20,}"),
 }
-FORBIDDEN_PATHS = re.compile(r"(^|/)(\.env$|.*\.zip$|phase1_data/.*\.pdf$|phase2_data/.*\.html$|KPMG_.*)")
+FORBIDDEN_PATHS = re.compile(r"(^|/)(\.env$|.*\.zip$|KPMG_.*|\.assignment_source/.*)")
 
 
 def env_secret_values() -> list[str]:

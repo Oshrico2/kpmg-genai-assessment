@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 from shared.contracts.chat import Profile
 from shared.privacy.israeli_id import is_valid_israeli_id
+
+# The assignment asks for "a valid 9-digit number": by default any 9 digits are accepted. With
+# CHAT_STRICT_ID_CHECKSUM=true the Israeli check digit is enforced as well. Set per request by the orchestrator.
+STRICT_ID_CHECKSUM: ContextVar[bool] = ContextVar("strict_id_checksum", default=False)
 
 FIELDS = ["firstName", "lastName", "idNumber", "gender", "age", "hmo", "cardNumber", "tier"]
 
@@ -94,7 +99,7 @@ def check_id(value: str) -> FieldCheck:
         return FieldCheck(None, "not_digits")
     if len(v) != 9:
         return FieldCheck(None, "not_9_digits")
-    if not is_valid_israeli_id(v):
+    if STRICT_ID_CHECKSUM.get() and not is_valid_israeli_id(v):
         return FieldCheck(None, "checksum_failed")
     return FieldCheck(v, None)
 

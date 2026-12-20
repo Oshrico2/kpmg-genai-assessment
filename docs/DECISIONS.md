@@ -5,7 +5,7 @@ Approved decisions (owner design review) are recorded with the implementation ch
 | # | Decision | Choice | Alternatives considered | Trade-off |
 |---|---|---|---|---|
 | 01 | Scope strategy | Required features first, then measured enhancements | feature-first / minimal | more engineering, all mandatory paths done first |
-| 1.1 | Model use | Deterministic smart routing (mini default, bounded 4o escalation), comparable evals | 4o everywhere; router LLM | needs evals to justify; no extra router call |
+| 1.1 | Model use | Deterministic routing decided by measurement: extraction and profile collection on GPT-4o, Q&A on GPT-4o mini with one bounded escalation; comparable evals (`mini_only` / `full_only`, `CHAT_COLLECT_MODEL`) | 4o everywhere; mini everywhere; router LLM | needs evals to justify; no extra router call |
 | 02/2.1 | Services | Extraction, Chat, AI Gateway + Streamlit in a monorepo | one backend; more microservices | extra hop/latency vs. clear credential and load isolation |
 | 03 | Stack | Python, FastAPI, async I/O, direct SDKs | Flask; sync | — |
 | 04 | UI | Streamlit for both parts + plain-JS component for chat | Gradio; React app | component needed for true browser-side state |
@@ -16,7 +16,7 @@ Approved decisions (owner design review) are recorded with the implementation ch
 | 09 | State | Browser memory only | server sessions; localStorage | reload clears conversation (by design) |
 | 10 | Observability | Allowlisted JSON logs, correlation IDs, local metrics + dashboard | external SaaS | single-host metrics |
 | 11 | Quality | Pytest + Playwright + native eval runners; live gated | LLM-as-judge everywhere | small labeled sets |
-| 12 | Delivery | Docker Compose + GitHub Actions, private personal repo | k8s/terraform | local only |
+| 12 | Delivery | Docker Compose + GitHub Actions; repository with the assignment data and a prebuilt index so a fresh clone runs | k8s/terraform | local only |
 | 13 | UX | Unified bilingual UI, 5 views, RTL/LTR | — | — |
 | 14 | Docs | Full English docs, traceability, ADRs | — | — |
 
@@ -35,8 +35,8 @@ and stems so service names survive.
 by token unless they are printed form labels; the model sees structure and geometry, never content.
 
 **ADR-D: Label vocabulary derived from the blank form is committed.** `shared/forms/form283_labels.json` lists printed
-label words and the positions of pre-printed digits of the public blank form 283 (no filled values). The supplied
-PDFs/HTML themselves are not committed. *(Owner may veto; it is regenerable with `scripts/build_form_template.py`.)*
+label words and the positions of pre-printed digits of the public blank form 283 (no filled values). It is
+regenerable with `scripts/build_form_template.py`.
 
 **ADR-E: HMAC-bound confirmation token.** Statelessness means the client could claim `phase=qa`. The server issues an
 HMAC over (profile, revision) only after explicit confirmation; any change invalidates it. Not authentication — only
@@ -50,8 +50,38 @@ an unambiguous alternative.
 cited text; otherwise one escalation, then a deterministic quote of the sources. Cheap, catches the most harmful
 errors (wrong percentages), does not claim full factual verification.
 
-**ADR-H: Mock mode as a first-class, labeled adapter.** Reviewers can run everything without credentials; every
-response/report carries `mode`, and mock never silently replaces live.
+**ADR-H: Mock mode as a first-class, labeled adapter.** Everything can run without credentials (`make run-mock`);
+every response/report carries `mode`, and mock never silently replaces live.
+
+**ADR-K: Live by default for the reviewer, mock by default for code.** `.env.example` selects live mode with sensible
+caps, standard deployment names and a verified API version, so a reviewer only adds two endpoints and two keys.
+Settings classes still default to mock: tests, CI and a checkout without `.env` can never make a billed call.
+
+**ADR-L: Assignment data and a prebuilt index are in the repository.** `phase1_data/`, `phase2_data/` (unchanged
+assignment files) and `knowledge/index_live/` (ADA-002 vectors of the six HTML files, 2 MB) are committed. A fresh
+clone answers questions without a build step or 22 embedding calls; `make verify-index` proves the index matches
+the HTML files and `make index-live` rebuilds it. Ground-truth labels of the supplied examples stay local.
+
+**ADR-M: "Valid 9-digit ID" means nine digits.** The assignment's wording and its own sample forms (which carry IDs
+that are not valid Israeli IDs) call for accepting any 9 digits. The Israeli check digit is an opt-in
+(`CHAT_STRICT_ID_CHECKSUM=true`). Consequence: an unlabelled 9-digit number can be the ID or the card, so it is
+mapped by the order of the assistant's question, or the user is asked.
+
+**ADR-N: High-resolution OCR on, with a fallback.** Measured at OCR level on 6 documents: with `ocrHighResolution`
+every text value of the three supplied sample PDFs is readable (83/83 vs 79/83 - the four misses were phone numbers
+whose first digit box was misread), no change on three JPG scans. It is an add-on billed per page, so it is a
+setting (`AZURE_DOCUMENT_INTELLIGENCE_HIGH_RES`), and a resource that rejects it falls back to plain layout once.
+
+**ADR-O: Repairs must be evidence-based and visible.** Two deterministic checks act on extraction output, both
+generic and both reported: (1) a complete phone number that does not start with 0 gets its leading 0 restored
+(`leading_zero_restored`; incomplete or foreign-looking numbers are left as read); (2) a personal-details value
+mapped to a field although it is printed under another field's column header triggers one corrective model round
+(`label_conflict`); if the model insists, the value is kept and flagged (`label_mismatch`). No value is ever
+invented, and the model still performs the mapping.
+
+**ADR-P: Category-complete retrieval.** Each plan has six services per category. After ranking, the remaining
+services of the best hit's category (same HMO and tier only) are added, so broad questions get complete answers
+and the top-K cut-off cannot hide a neighbouring service. Cost: about 800 more input tokens per question.
 
 **ADR-I: Guard scopes.** Pattern checks run on everything the model reads; known-value checks only on request-specific
 content (static prompts are code). Fixes false blocks for names that are also prompt words ("User").

@@ -1,0 +1,31 @@
+{
+ "source_report": "extraction_live_smart.json",
+ "run_at": "2026-12-20T09:24:10Z",
+ "strategy": "smart",
+ "totals": {
+  "false_fill": 7,
+  "ocr_error": 2,
+  "llm_error": 1
+ },
+ "per_field": {
+  "accidentDescription": {
+   "false_fill": 1
+  },
+  "address.apartment": {
+   "llm_error": 1
+  },
+  "address.entrance": {
+   "false_fill": 1
+  },
+  "jobType": {
+   "ocr_error": 2
+  },
+  "medicalInstitutionFields.medicalDiagnoses": {
+   "false_fill": 2
+  },
+  "medicalInstitutionFields.natureOfAccident": {
+   "false_fill": 3
+  }
+ },
+ "method": "OCR error = ground-truth value not present in the cached DI output; otherwise LLM/mapping error"
+}

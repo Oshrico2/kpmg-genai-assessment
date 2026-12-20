@@ -197,3 +197,185 @@ def test_centered_date_boxes_get_the_label_they_overlap():
         if len(s.refs) == 3
     }
     assert by_first == {"252023": "תאריך", "021999": "קבלת"}
+
+
+# ---- submission round: OCR artefacts found on the supplied sample forms (generic rules, synthetic values) ----
+def test_printed_label_glued_to_a_mark_is_not_a_value():
+    # DI returns the signature label and the printed X as one word ("חתימהX"); it must stay template text
+    words = [W("חתימהX", 296, 826, 362, 842, c=0.82), W("שם", 880, 830), W("המבקש", 820, 830)]
+    doc = build_safe_document(Layout(pages=[Page(1, lines=[Line(words)])], source="t"), RefMap())
+    assert all(s.kind == "label" and not s.refs for s in doc.segments)
+
+
+def test_row_label_inside_a_mixed_segment_is_evidence_for_the_value_to_its_left():
+    # OCR merged the time and the printed "כאשר עבדתי ב" into one run; the job is the value left of that label
+    row = [W("09:45", 520, 545, 566, 558), W("כאשר", 480, 546, 512, 558), W("עבדתי", 440, 546, 474, 558)]
+    row += [W("ב", 419, 546, 428, 558)]
+    job = [W("נגרות", 320, 545, 375, 558)]
+    other = [W("בשעה", 638, 548, 680, 559)]
+    layout = Layout(pages=[Page(1, lines=[Line(row), Line(job), Line(other)])], source="t")
+    m = RefMap()
+    doc = build_safe_document(layout, m)
+    seg = next(s for s in doc.segments if s.refs and m.get(s.refs[0]).original == "נגרות")
+    assert seg.near["right"] == "כאשר עבדתי ב"
+
+
+def test_stray_single_character_is_not_label_evidence():
+    words = [W("טלפון", 450, 449, 485, 461), W("נייד", 422, 449, 446, 461)]
+    layout = Layout(
+        pages=[
+            Page(
+                1,
+                lines=[
+                    Line(words),
+                    Line([W("ח", 586, 468, 600, 478, c=0.18)]),
+                    Line([W("0541112233", 159, 466, 406, 480)]),
+                ],
+            )
+        ],
+        source="t",
+    )
+    doc = build_safe_document(layout, RefMap())
+    near = next(s.near for s in doc.segments if s.refs)
+    assert near.get("above") == "טלפון נייד" and "right" not in near
+
+
+def test_words_of_one_value_returned_as_separate_ocr_lines_keep_reading_order():
+    # digitally filled PDF: each word is its own OCR line; English inside the RTL form reads left to right
+    lines = [Line([W("Haifa", 226, 638, 267, 649)]), Line([W("12", 188, 638, 209, 649)])]
+    lines += [Line([W("Hanamal", 100, 638, 170, 649)])]
+    m = RefMap()
+    doc = build_safe_document(Layout(pages=[Page(1, lines=lines)], source="t"), m)
+    assert [m.restore(s.text) for s in doc.segments] == ["Hanamal 12 Haifa"]
+
+
+def test_neighbouring_cells_under_different_headers_are_never_joined():
+    labels = [Line([W("יישוב", 267, 407, 301, 418)]), Line([W("מיקוד", 101, 407, 139, 419)])]
+    values = [Line([W("רעננה", 171, 427, 250, 440)]), Line([W("4951234", 77, 427, 152, 440)])]
+    m = RefMap()
+    doc = build_safe_document(Layout(pages=[Page(1, lines=labels + values)], source="t"), m)
+    assert sorted(m.restore(s.text) for s in doc.segments if s.refs) == ["4951234", "רעננה"]
+
+
+@pytest.mark.parametrize(
+    "field,read,expected,warning",
+    [
+        ("mobilePhone", "6541112233", "0541112233", "leading_zero_restored"),  # pre-printed mark read as 6
+        ("mobilePhone", "8541112233", "0541112233", "leading_zero_restored"),
+        ("landlinePhone", "836001122", "036001122", "leading_zero_restored"),
+        ("mobilePhone", "0541112233", "0541112233", None),  # already well-formed: untouched
+        ("mobilePhone", "541112233", "541112233", "mobile_format_unexpected"),  # incomplete: never guessed
+        (
+            "mobilePhone",
+            "6741112233",
+            "6741112233",
+            "mobile_format_unexpected",
+        ),  # would not be a mobile number
+        (
+            "landlinePhone",
+            "97236001122",
+            "97236001122",
+            "landline_format_unexpected",
+        ),  # country code: as read
+    ],
+)
+def test_phone_leading_zero_is_restored_only_for_complete_well_formed_numbers(field, read, expected, warning):
+    m = RefMap()
+    tok = m.add(read, RefKind.DIGITS, "ocr:p1s1", dedupe=False)
+    data, rep = restore_with_evidence(_proposal(**{field: tok}), m, [], {})
+    assert data[field] == expected
+    assert rep[field].warnings == ([warning] if warning else [])
+    assert rep[field].status is (FieldStatus.EXTRACTED_WITH_WARNING if warning else FieldStatus.EXTRACTED)
+
+
+def test_visible_initial_next_to_the_references_is_kept_but_label_text_is_trimmed():
+    m = RefMap()
+    sig = m.add("Abramson", RefKind.WORD, "ocr:p1s5", dedupe=False)
+    job = m.add("גננת", RefKind.WORD, "ocr:p1s7", dedupe=False)
+    seg_words = {sig: {"D"}, job: {"כאשר", "עבדתי", "ב"}}
+    prop = _proposal(signature=f"D. {sig}", jobType=f"כאשר עבדתי ב {job}", lastName=f"X. {sig}")
+    data, rep = restore_with_evidence(prop, m, [], {}, seg_words)
+    assert data["signature"] == "D. Abramson" and rep["signature"].warnings == []
+    assert data["jobType"] == "גננת" and "trimmed_adjacent_label_text" in rep["jobType"].warnings
+    assert data["lastName"] == "Abramson"  # an initial that is not visible in the segment is not accepted
+
+
+# ---- column-header consistency check (live finding: an apartment number under "דירה" returned as the entrance) ----
+def _address_row_layout() -> Layout:
+    headers = [W("כניסה", 510, 407, 550, 418), W("דירה", 431, 407, 465, 418), W("יישוב", 266, 407, 301, 418)]
+    values = [W("7", 408, 424, 422, 439), W("רעננה", 169, 427, 257, 440)]
+    lines = [Line([h]) for h in headers] + [Line([v]) for v in values]
+    return Layout(pages=[Page(1, lines=lines)], source="t")
+
+
+class _StubGateway:
+    """First answer swaps apartment/entrance; after the code note the mapping follows the column headers."""
+
+    def __init__(self, fix_on_note: bool):
+        self.fix_on_note = fix_on_note
+        self.requests = []
+
+    async def chat(self, req):
+        import json as _json
+        import re as _re
+
+        from shared.contracts.gateway import AttemptInfo, GatewayChatResponse, Usage
+
+        self.requests.append(req)
+        doc = _json.loads(req.messages[1].content.split(":", 1)[1])
+        by_header = {
+            s["near_labels"]["above"]: s["text"] for s in doc["pages"][0]["segments"] if "near_labels" in s
+        }
+        noted = any(m.role == "system" and "CHECK (code)" in (m.content or "") for m in req.messages[2:])
+        form = empty_form()
+        form["address"]["city"] = by_header["יישוב"]
+        form["address"]["apartment" if (noted and self.fix_on_note) else "entrance"] = by_header["דירה"]
+        assert _re.fullmatch(r"\[\[D\d+_\w{4}\]\]", by_header["דירה"])  # the model only ever sees references
+        return GatewayChatResponse(
+            content=_json.dumps(form),
+            model_alias="full",
+            route_reason="extract:complex",
+            mode="mock",
+            attempts=[AttemptInfo(model_alias="full", status="ok", latency_ms=1)],
+            usage=Usage(input_tokens=1, output_tokens=1, cost_status="mock"),
+        )
+
+
+class _NoMetrics:
+    def record(self, *a, **k):
+        pass
+
+
+@pytest.mark.parametrize("fix_on_note", [True, False])
+async def test_value_under_another_fields_column_header_gets_one_corrective_round(fix_on_note):
+    from services.extraction.app.extractor import Extractor
+
+    gw = _StubGateway(fix_on_note)
+    data, report, _ = await Extractor(gw, _NoMetrics()).extract(_address_row_layout())
+    assert len(gw.requests) == 2  # exactly one corrective round
+    note = gw.requests[1].messages[-1].content
+    assert "address.entrance" in note and "דירה" in note and "address.apartment" in note
+    assert "7" not in note and "רעננה" not in note  # the note is value-free
+    assert report.model_route["escalation_reason"] == "label_conflict"
+    by_path = {f.path: f for f in report.fields}
+    if fix_on_note:
+        assert (data["address"]["apartment"], data["address"]["entrance"]) == ("7", "")
+        assert report.model_route["selected_attempt"] == 1 and not by_path["address.apartment"].warnings
+    else:  # a model that ignores the note: the value is kept as read but flagged for the reviewer
+        assert data["address"]["entrance"] == "7"
+        assert "label_mismatch" in by_path["address.entrance"].warnings
+        assert by_path["address.entrance"].status is FieldStatus.EXTRACTED_WITH_WARNING
+
+
+async def test_consistent_mapping_needs_no_second_call():
+    from services.extraction.app.extractor import Extractor, label_conflicts
+
+    class Good(_StubGateway):
+        async def chat(self, req):
+            req.messages.append(req.messages[0].model_copy(update={"content": "CHECK (code) pretend"}))
+            return await super().chat(req)
+
+    gw = Good(fix_on_note=True)
+    data, report, _ = await Extractor(gw, _NoMetrics()).extract(_address_row_layout())
+    assert len(gw.requests) == 1 and report.model_route["escalation_reason"] is None
+    assert data["address"]["apartment"] == "7" and label_conflicts is not None

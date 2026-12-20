@@ -6,7 +6,7 @@ Status legend: ✅ done & verified · 🟡 partial · ⏳ pending · ⛔ needs o
 | Milestone | Status | Evidence |
 |---|---|---|
 | M0 setup & risk reduction | ✅ | private repo (Oshrico2), strict .gitignore, browser-memory PoC E2E incl. backend restart |
-| Part 1 extraction | ✅ offline + live measured | live exact-on-answerable 0.85 (12 docs, smart), 0.89 synthetic (4o) |
+| Part 1 extraction | ✅ offline + live measured | final live exact-on-answerable 0.991 (15 docs, one run); the 3 supplied sample forms 91/91 |
 | Part 2 collection + review/confirm | ✅ offline + live | live HE 8/8, EN 8/8 after fix; explicit confirmation enforced |
 | Part 2 Q&A + RAG | ✅ offline + live index | live hit@4 1.0, 0 wrong-scope results, grounded answers |
 | Gateway, routing, budget, observability | ✅ | unit/integration tests, metrics pages |
@@ -21,10 +21,12 @@ Status legend: ✅ done & verified · 🟡 partial · ⏳ pending · ⛔ needs o
   collection (EN 2/8 → 8/8), measured routing policy (dense forms → 4o).
 
 ## Commands
-`make check` · `make e2e` · `make evals` · `make preflight` · `python scripts/secret_scan.py --all`
+`make run` (live from `.env`) · `make run-mock` · `make check` · `make e2e` · `make evals` · `make preflight` ·
+`make verify-index` · `python scripts/secret_scan.py --all`
 
 ## Assignment source
 ZIP `Home-Assignment-GenAI-KPMG-caf77ef…zip` (project root, git-ignored); readme + 4 PDFs + 6 HTML byte-verified.
+Since 2026-12-20 the 4 PDFs and 6 HTML files are committed unchanged in `phase1_data/` / `phase2_data/` (owner decision).
 
 ## Decisions / changes vs plan
 - Presidio not used (Hebrew support); allowlist/denylist/cue masking instead (DECISIONS ADR-B).
@@ -93,10 +95,25 @@ ZIP `Home-Assignment-GenAI-KPMG-caf77ef…zip` (project root, git-ignored); read
   root-canal case cites it with the 40%); misses: other-plan questions declined without restating the user's plan,
   "what does it include" without the percentage. ≈ 1,916 in / 43 out tokens per answered question.
 
+- 2026-12-20 round 10, submission preparation (approved 50 model calls + 6 OCR calls; used 48 + 6):
+  (1) fresh-clone setup: assignment data folders and a prebuilt ADA-002 index committed, `.env.example` live by
+  default with standard deployment names and caps (reviewer fills two endpoints + two keys), `make run` checks the
+  configuration, `make run-mock` needs no `.env`, UI opens in English;
+  (2) chat: any 9-digit ID accepted (`CHAT_STRICT_ID_CHECKSUM` opt-in), collection on GPT-4o after a live
+  head-to-head (both 3/3; mini needed a GPT-4o rescue round in 2 of 3 and 9 calls vs 6), category-complete
+  retrieval + `qa_v3` (broad and other-plan questions 4/4 live, HE/EN), grounding check ignores list ordinals;
+  (3) extraction: `ocrHighResolution` on by default after an OCR-level comparison (sample PDFs 83/83 readable vs
+  79/83; JPG scans unchanged), phone leading-zero repair, glued-label fix ("חתימהX"), inline row labels, value-run
+  joining under one column header, initials kept, `extract_v3`, column-header consistency check with one
+  corrective round. Live: 15 documents 0.956 → **0.991** (314/317; errors 23 → 10), the 3 supplied sample forms
+  85/91 → **91/91**; the one document with a new error re-run after the header check: 30/30.
+  337 tests + 7 E2E pass. Not repeated live: the full chat suites on the new defaults; UI smoke test; Docker locally.
+
 ## CI
-Latest run before live work: lint-test ✅, e2e ✅, docker ✅ (GitHub Actions).
+Latest run on `main` (before round 10): lint-test ✅, e2e ✅, docker ✅ (GitHub Actions). Round 10 is committed
+locally and has not been pushed, so CI has not run on it yet.
 
 ## Next (needs a new approval)
-Repeat the manual, context and follow-up suites for reliability statistics (≈ 50 + 80 + 55 calls); `qa_v2` other-plan
-answers should restate the user's own plan (prompt tweak, needs a live check); repeat the live chat suite for reliability statistics
-(≈ 40 calls per run).
+Repeat the collection, manual, context and follow-up suites on the final defaults (GPT-4o collection, 9-digit ID
+rule) for reliability statistics; measure high-resolution OCR on all 15 documents incl. latency; find why some
+grounded Q&A answers still need the escalation call; live smoke test through the browser UI.

@@ -4,8 +4,9 @@
 
 Check 1 - dashboard sources: metrics files (var/**/*.jsonl) and evaluation reports (evals/reports/**, except the
 git-ignored private/) must contain NO ground-truth value of any form (synthetic, supplied, unseen) and no chat test
-identity. Check 2 - all git-tracked files must contain no value from the SUPPLIED example forms (assignment data stays
-local). Synthetic test identities may appear in tests/docs by design.
+identity. Check 2 - git-tracked text files (code, docs, reports) must contain no value from the SUPPLIED example
+forms: the forms themselves are committed as the assignment's PDFs, but their contents are never copied into code,
+docs or reports. Synthetic test identities may appear in tests/docs by design.
 Prints only counts and file names, never the values.
 """
 

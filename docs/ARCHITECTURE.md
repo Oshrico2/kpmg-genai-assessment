@@ -49,16 +49,19 @@ flowchart TD
 
 **Extraction** — `POST /v1/extract` (multipart):
 1. Content sniffing (magic bytes + parser), size/page limits → typed errors (415/413/422).
-2. OCR: Azure DI `prebuilt-layout` (live) or PDF text layer / recorded replay (mock) → normalized `Layout`
+2. OCR: Azure DI `prebuilt-layout` with the `ocrHighResolution` add-on (live; plain layout if the add-on is
+   unavailable or switched off) or PDF text layer / recorded replay (mock) → normalized `Layout`
    (pages, lines, words with 0..1000 boxes and confidences, selection marks).
 3. `build_safe_document`: printed labels stay visible; every filled token becomes a request-local opaque reference
    (`[[D7_k3f9]]`) with OCR provenance and confidence; digit-box runs grouped (8 → DD/MM/YYYY); checkbox labels
    attached deterministically.
-4. Gateway call (`purpose=extract`, strict `json_schema` of the exact form, mini by default).
+4. Gateway call (`purpose=extract`, strict `json_schema` of the exact form, GPT-4o).
 5. `restore_with_evidence`: every value must be composed of this request's OCR references (+ separators) or a selected
    checkbox label → restored locally; anything else is rejected to `""`. Deterministic format checks.
-6. One bounded escalation to GPT-4o if the output was schema-invalid, contained untraceable values, or evidence for an
-   empty field exists in the expected location. The better-scoring attempt wins.
+6. Bounded second attempt: an escalation to GPT-4o when a run started on mini (comparison strategy) and the output
+   was schema-invalid, contained untraceable values, or evidence for an empty field exists in the expected location;
+   and one corrective round when a personal-details value contradicts its printed column header. The attempt with
+   fewer conflicts / evidence rejections wins.
 7. Response: `data` (exact canonical JSON) + `validation` (per-field status, warnings, OCR stats, model route).
 
 **Chat** — `POST /v1/chat` with `{state, event, message, locale}`:

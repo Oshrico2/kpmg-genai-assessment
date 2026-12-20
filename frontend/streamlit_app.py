@@ -11,16 +11,16 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from frontend.ui import apply_direction, t  # noqa: E402
+from frontend.ui import DEFAULT_LANG, apply_direction, t  # noqa: E402
 
 st.set_page_config(page_title="KPMG GenAI Assessment", page_icon="🩺", layout="wide")
 
 with st.sidebar:
     choice = st.radio(
         "Language / שפה",
-        ["עברית", "English"],
+        ["English", "עברית"],
         horizontal=True,
-        index=0 if st.session_state.get("ui_lang", "he") == "he" else 1,
+        index=1 if st.session_state.get("ui_lang", DEFAULT_LANG) == "he" else 0,
         key="lang_radio",
     )
     st.session_state["ui_lang"] = "he" if choice == "עברית" else "en"

@@ -144,11 +144,21 @@ def test_known_multi_word_name_gets_one_reference_per_word():
     assert m.restore(out) == f"קוראים לי {FULL}"
 
 
+@pytest.mark.strict_id
 def test_bare_nine_digits_that_fail_the_id_checksum_can_only_be_the_card():
     m = RefMap()
     cur = sanitize_text("123456789", m, get_vocabulary(8_000), policy=COLLECT_POLICY, provenance="user:cur")
     note = unapplied_user_values(cur, m, ChatState()) or ""
     assert "- cardNumber: " in note and "idNumber or cardNumber" not in note
+
+
+def test_bare_nine_digits_are_ambiguous_between_id_and_card_by_default():
+    """Default mode accepts any 9-digit ID, so an unlabelled 9-digit number with both fields open is never guessed:
+    the note asks the model to store it from context or ask the user."""
+    m = RefMap()
+    cur = sanitize_text("123456789", m, get_vocabulary(8_000), policy=COLLECT_POLICY, provenance="user:cur")
+    note = unapplied_user_values(cur, m, ChatState()) or ""
+    assert "idNumber or cardNumber" in note and "123456789" not in note
 
 
 def test_prompt_handles_small_talk_and_names():

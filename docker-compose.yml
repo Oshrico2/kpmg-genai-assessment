@@ -1,5 +1,6 @@
 # Local-only stack. Published ports bind to loopback; the AI Gateway is NOT published (internal network only).
-# Each service receives only the credentials it needs. Default AI_MODE=mock (no keys, no cost).
+# Each service receives only the credentials it needs. The mode comes from .env (.env.example: live). Without a
+# .env file everything defaults to mock (no keys, no cost) with the index in ./knowledge/index (`make index`).
 name: kpmg-genai
 
 x-common: &common
@@ -44,6 +45,7 @@ services:
       AZURE_DOCUMENT_INTELLIGENCE_API_KEY: ${AZURE_DOCUMENT_INTELLIGENCE_API_KEY:-}
       AZURE_DOCUMENT_INTELLIGENCE_API_VERSION: ${AZURE_DOCUMENT_INTELLIGENCE_API_VERSION:-}
       AZURE_DOCUMENT_INTELLIGENCE_MODEL_ID: ${AZURE_DOCUMENT_INTELLIGENCE_MODEL_ID:-prebuilt-layout}
+      AZURE_DOCUMENT_INTELLIGENCE_HIGH_RES: ${AZURE_DOCUMENT_INTELLIGENCE_HIGH_RES:-true}
       LIVE_MAX_OCR_REQUESTS: ${LIVE_MAX_OCR_REQUESTS:-0}
       GATEWAY_URL: http://ai_gateway:8003
       GATEWAY_INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:-}
@@ -59,10 +61,14 @@ services:
       GATEWAY_INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:-}
       CHAT_CORS_ORIGINS: ${CHAT_CORS_ORIGINS:-http://localhost:8501,http://127.0.0.1:8501}
       CHAT_STATE_SECRET: ${CHAT_STATE_SECRET:-}
+      CHAT_STRICT_ID_CHECKSUM: ${CHAT_STRICT_ID_CHECKSUM:-false}
+      CHAT_COLLECT_MODEL: ${CHAT_COLLECT_MODEL:-full}
+      AI_MODE: ${AI_MODE:-mock}
       KNOWLEDGE_INDEX_DIR: /app/knowledge/index
       METRICS_DIR: /app/var/metrics
-    # live mode: KNOWLEDGE_INDEX_HOST_DIR=./knowledge/index_live (a mock index with a live gateway is refused with
-    # INDEX_MODE_MISMATCH before any billed embedding call; /ready shows "degraded")
+    # KNOWLEDGE_INDEX_HOST_DIR: ./knowledge/index_live for live mode (set in .env.example, committed index),
+    # ./knowledge/index for mock mode. A mock index with a live gateway is refused with INDEX_MODE_MISMATCH before
+    # any billed embedding call; /ready shows "degraded".
     volumes: ["${KNOWLEDGE_INDEX_HOST_DIR:-./knowledge/index}:/app/knowledge/index:ro"]
     ports: ["127.0.0.1:8002:8002"]
 
@@ -74,6 +80,7 @@ services:
       EXTRACTION_URL: http://extraction:8001
       CHAT_INTERNAL_URL: http://chat:8002
       CHAT_PUBLIC_URL: ${CHAT_PUBLIC_URL:-http://localhost:8002}
+      UI_DEFAULT_LANG: ${UI_DEFAULT_LANG:-en}
       GATEWAY_URL: http://ai_gateway:8003
       GATEWAY_INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:-}
     volumes: ["./evals/reports:/app/evals/reports:ro"]

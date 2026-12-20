@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 
 from azure.ai.documentintelligence.aio import DocumentIntelligenceClient
-from azure.ai.documentintelligence.models import AnalyzeDocumentRequest
+from azure.ai.documentintelligence.models import AnalyzeDocumentRequest, DocumentAnalysisFeature
 from azure.core.credentials import AzureKeyCredential
 from azure.core.exceptions import ClientAuthenticationError, HttpResponseError, ResourceNotFoundError
 
@@ -60,7 +60,13 @@ def normalize(result, model_id: str) -> Layout:
 
 class AzureLayoutOCR:
     def __init__(
-        self, endpoint: str, key: str, model_id: str, api_version: str = "", timeout_s: float = 90.0
+        self,
+        endpoint: str,
+        key: str,
+        model_id: str,
+        api_version: str = "",
+        timeout_s: float = 90.0,
+        high_resolution: bool = False,
     ):
         kwargs = {"api_version": api_version} if api_version else {}
         self.client = DocumentIntelligenceClient(
@@ -68,12 +74,17 @@ class AzureLayoutOCR:
         )
         self.model_id = model_id
         self.timeout_s = timeout_s
+        # Optional add-on capability (billed at a higher rate): better recognition of small print and dense boxes
+        self.features = [DocumentAnalysisFeature.OCR_HIGH_RESOLUTION] if high_resolution else None
 
-    async def analyze(self, data: bytes) -> Layout:
+    async def analyze(
+        self, data: bytes, *, _features: list | bool | None = True, _retried: bool = False
+    ) -> Layout:
+        features = self.features if _features is True else _features
         try:
             async with asyncio.timeout(self.timeout_s):
                 poller = await self.client.begin_analyze_document(
-                    self.model_id, AnalyzeDocumentRequest(bytes_source=data)
+                    self.model_id, AnalyzeDocumentRequest(bytes_source=data), features=features
                 )
                 result = await poller.result()
         except TimeoutError:
@@ -85,9 +96,15 @@ class AzureLayoutOCR:
                 ErrorCode.PROVIDER_NOT_FOUND, "check DI endpoint / model id / api version"
             ) from None
         except HttpResponseError as exc:
+            if exc.status_code == 400 and features and not _retried:
+                # the add-on is not available for this resource / API version / file: read it with the standard
+                # layout model instead of failing the upload (reported in the validation report)
+                layout = await self.analyze(data, _features=None, _retried=True)
+                layout.warnings.append("high_resolution_ocr_unavailable_used_standard")
+                return layout
             code = ErrorCode.RATE_LIMITED if exc.status_code == 429 else ErrorCode.PROVIDER_UNAVAILABLE
             raise ServiceError(code, f"document intelligence http {exc.status_code}") from None
-        return normalize(result, self.model_id)
+        return normalize(result, self.model_id + ("+ocrHighResolution" if features else ""))
 
     async def aclose(self) -> None:
         await self.client.close()

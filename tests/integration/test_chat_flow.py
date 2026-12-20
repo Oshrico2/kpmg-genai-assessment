@@ -114,10 +114,22 @@ async def test_forged_client_state_cannot_skip_confirmation(chat):
 
 
 async def test_invalid_client_values_are_cleared_not_trusted(chat):
-    bad = {"profile": {"idNumber": "123456789", "age": 30}}
+    bad = {"profile": {"idNumber": "12345678", "age": 30}}
     _, body = await turn(chat, bad, "hello")
     assert body["state"]["profile"]["idNumber"] == ""
     assert body["fieldStatus"]["idNumber"] == "missing"
+
+
+@pytest.mark.strict_id
+async def test_strict_id_mode_clears_a_client_id_with_a_bad_check_digit(chat):
+    _, body = await turn(chat, {"profile": {"idNumber": "123456789", "age": 30}}, "hello")
+    assert body["state"]["profile"]["idNumber"] == ""
+
+
+async def test_any_nine_digit_id_is_accepted_by_default(chat):
+    _, body = await turn(chat, {"profile": {"idNumber": "123456789", "age": 30}}, "hello")
+    assert body["state"]["profile"]["idNumber"] == "123456789"
+    assert body["fieldStatus"]["idNumber"] == "valid"
 
 
 async def test_strict_request_validation(chat):

@@ -543,57 +543,8 @@
      "escalations": 0
     }
    }
-  }
- },
- "budget": {
-  "preflight_calls": 4,
-  "stage_ab_llm_embedding_calls": 163,
-  "stage_ab_cap": 164,
-  "ocr_calls": 12,
-  "ocr_cap": 14,
-  "kb_index_embedding_tokens": 46434,
-  "cost": "unknown (unit prices not verified)"
- },
- "round3_budget": {
-  "approved_total_calls": 40,
-  "llm_embedding_calls": 34,
-  "ocr_calls": 4,
-  "total": 38,
-  "lost": "21 chat calls of the final 15-doc run were lost to a report-writing bug (KeyError) after the calls completed; fixed + per-case checkpoints added",
-  "ledger_tokens": {
-   "input": 116930,
-   "output": 8708
   },
-  "by_model": {
-   "full": 19,
-   "mini": 12,
-   "embeddings": 3
-  },
-  "cost": "unknown (unit prices not verified)"
- },
- "round4_budget": {
-  "approved_calls": 60,
-  "used": 60,
-  "by_model": {
-   "gpt-4o": 17,
-   "gpt-4o-mini": 38,
-   "ada-002": 5
-  },
-  "ocr_calls": 0,
-  "tokens": {
-   "input": 143230,
-   "output": 8928
-  },
-  "cost": "unknown (unit prices not verified)"
- },
- "cumulative_live": {
-  "llm_and_embedding_calls": 425,
-  "ocr_calls": 16,
-  "note": "completed calls in owner-approved eval rounds; round 7 ledger also counted 12 rate-limited retries; owner's own manual UI testing not included"
- },
- "final": {
-  "note": "FINAL implementation (extract_v2 + overlap-ranked hints + all-GPT-4o extraction; chat: ID-correction + multi-field validation guards)",
-  "extraction_15": {
+  "extraction_final15_round5_promptv2": {
    "run_at": "2026-12-18T11:35:47Z",
    "all": {
     "exact_match_on_answerable": 0.9558,
@@ -700,48 +651,250 @@
     "llm_error": 8,
     "false_fill": 9,
     "ocr_error": 6
+   }
+  }
+ },
+ "budget": {
+  "preflight_calls": 4,
+  "stage_ab_llm_embedding_calls": 163,
+  "stage_ab_cap": 164,
+  "ocr_calls": 12,
+  "ocr_cap": 14,
+  "kb_index_embedding_tokens": 46434,
+  "cost": "unknown (unit prices not verified)"
+ },
+ "round3_budget": {
+  "approved_total_calls": 40,
+  "llm_embedding_calls": 34,
+  "ocr_calls": 4,
+  "total": 38,
+  "lost": "21 chat calls of the final 15-doc run were lost to a report-writing bug (KeyError) after the calls completed; fixed + per-case checkpoints added",
+  "ledger_tokens": {
+   "input": 116930,
+   "output": 8708
+  },
+  "by_model": {
+   "full": 19,
+   "mini": 12,
+   "embeddings": 3
+  },
+  "cost": "unknown (unit prices not verified)"
+ },
+ "round4_budget": {
+  "approved_calls": 60,
+  "used": 60,
+  "by_model": {
+   "gpt-4o": 17,
+   "gpt-4o-mini": 38,
+   "ada-002": 5
+  },
+  "ocr_calls": 0,
+  "tokens": {
+   "input": 143230,
+   "output": 8928
+  },
+  "cost": "unknown (unit prices not verified)"
+ },
+ "cumulative_live": {
+  "llm_and_embedding_calls": 473,
+  "ocr_calls": 22,
+  "note": "completed calls in owner-approved eval rounds; round 7 ledger also counted 12 rate-limited retries; owner's own manual UI testing not included"
+ },
+ "final": {
+  "note": "FINAL implementation, submission round 2026-12-20 (extract_v3, column-header evidence, phone repair, ocrHighResolution on the documents where a high-resolution read exists; chat: any-9-digit ID, GPT-4o collection, category-complete retrieval, qa_v3). Extraction figures are one run of 15 documents; chat suites below are the earlier final runs.",
+  "extraction_15": {
+   "run_at": "2026-12-20T09:24:10Z",
+   "prompt_version": "extract_v3",
+   "all": {
+    "exact_match_on_answerable": 0.9905,
+    "precision_nonempty": 0.9721,
+    "recall_nonempty": 0.9905,
+    "false_fill_rate": 0.0337,
+    "counts": {
+     "correct": 314,
+     "correct_empty": 201,
+     "false_fill": 7,
+     "wrong_value": 2,
+     "missed": 1
+    },
+    "denominators": {
+     "answerable_fields": 317,
+     "predicted_nonempty": 323,
+     "blank_fields": 208
+    }
    },
-   "error_attribution_per_field": {
-    "accidentAddress": {
-     "llm_error": 1
+   "tuning12": {
+    "exact_match_on_answerable": 0.992,
+    "precision_nonempty": 0.9686,
+    "recall_nonempty": 0.992,
+    "false_fill_rate": 0.0351,
+    "counts": {
+     "correct": 247,
+     "correct_empty": 165,
+     "false_fill": 6,
+     "wrong_value": 2,
+     "missed": 0
     },
+    "denominators": {
+     "answerable_fields": 249,
+     "predicted_nonempty": 255,
+     "blank_fields": 171
+    }
+   },
+   "unseen3": {
+    "exact_match_on_answerable": 0.9853,
+    "precision_nonempty": 0.9853,
+    "recall_nonempty": 0.9853,
+    "false_fill_rate": 0.027,
+    "counts": {
+     "correct": 67,
+     "correct_empty": 36,
+     "false_fill": 1,
+     "missed": 1,
+     "wrong_value": 0
+    },
+    "denominators": {
+     "answerable_fields": 68,
+     "predicted_nonempty": 68,
+     "blank_fields": 37
+    }
+   },
+   "by_document_set": {
+    "supplied_sample_forms_3": {
+     "exact_match_on_answerable": 1.0,
+     "counts": {
+      "correct": 91,
+      "missed": 0,
+      "wrong_value": 0,
+      "false_fill": 0,
+      "correct_empty": 14
+     },
+     "answerable_fields": 91,
+     "documents": 3
+    },
+    "synthetic_8": {
+     "exact_match_on_answerable": 0.9873,
+     "counts": {
+      "correct": 156,
+      "missed": 0,
+      "wrong_value": 2,
+      "false_fill": 6,
+      "correct_empty": 116
+     },
+     "answerable_fields": 158,
+     "documents": 8
+    },
+    "unseen_hold_out_3": {
+     "exact_match_on_answerable": 0.9853,
+     "counts": {
+      "correct": 67,
+      "missed": 1,
+      "wrong_value": 0,
+      "false_fill": 1,
+      "correct_empty": 36
+     },
+     "answerable_fields": 68,
+     "documents": 3
+    },
+    "blank_form_1": {
+     "exact_match_on_answerable": null,
+     "counts": {
+      "correct": 0,
+      "missed": 0,
+      "wrong_value": 0,
+      "false_fill": 0,
+      "correct_empty": 35
+     },
+     "answerable_fields": 0,
+     "documents": 1
+    }
+   },
+   "ocr": {
+    "high_resolution_reads": 6,
+    "standard_reads": 9,
+    "note": "6 approved OCR calls were available: the 3 supplied sample PDFs and 3 JPG scans were read with ocrHighResolution; the other 9 documents used the cached standard layout read. New uploads use ocrHighResolution by default."
+   },
+   "previous_final_round5": {
+    "exact_match_on_answerable": 0.9558,
+    "counts": {
+     "correct": 303,
+     "correct_empty": 199,
+     "wrong_value": 12,
+     "false_fill": 9,
+     "missed": 2
+    },
+    "false_fill_rate": 0.0433
+   },
+   "per_field_errors": {
     "address.entrance": {
-     "llm_error": 2
+     "false_fill": 1
     },
-    "injuredBodyPart": {
-     "llm_error": 2
+    "address.apartment": {
+     "missed": 1
     },
     "jobType": {
-     "ocr_error": 2,
-     "llm_error": 1
+     "wrong_value": 2
     },
-    "landlinePhone": {
-     "ocr_error": 1
-    },
-    "medicalInstitutionFields.medicalDiagnoses": {
-     "false_fill": 4
+    "accidentDescription": {
+     "false_fill": 1
     },
     "medicalInstitutionFields.natureOfAccident": {
      "false_fill": 3
     },
-    "mobilePhone": {
-     "ocr_error": 3
-    },
-    "signature": {
-     "llm_error": 2,
+    "medicalInstitutionFields.medicalDiagnoses": {
      "false_fill": 2
     }
+   },
+   "error_attribution": {
+    "false_fill": 7,
+    "ocr_error": 2,
+    "llm_error": 1
+   },
+   "error_attribution_per_field": {
+    "accidentDescription": {
+     "false_fill": 1
+    },
+    "address.apartment": {
+     "llm_error": 1
+    },
+    "address.entrance": {
+     "false_fill": 1
+    },
+    "jobType": {
+     "ocr_error": 2
+    },
+    "medicalInstitutionFields.medicalDiagnoses": {
+     "false_fill": 2
+    },
+    "medicalInstitutionFields.natureOfAccident": {
+     "false_fill": 3
+    }
+   },
+   "recheck_after_column_header_check": {
+    "document": "unseen hold-out HE full (JPG)",
+    "run_at": "2026-12-20T09:26:27Z",
+    "first_run_errors": 2,
+    "errors": 0,
+    "counts": {
+     "correct": 30,
+     "missed": 0,
+     "wrong_value": 0,
+     "false_fill": 0,
+     "correct_empty": 5
+    },
+    "model_calls": 2,
+    "note": "the only document with a new error in the 15-document run (apartment number returned as entrance); re-run after adding the column-header consistency check with one corrective round. Not part of the 15-document figure."
    },
    "routing": {
     "gpt-4o_single_call": 15,
     "escalations": 0
    },
    "chat_calls": 15,
-   "input_tokens": 64478,
-   "output_tokens": 5573,
+   "input_tokens": 69626,
+   "output_tokens": 5431,
    "latency_ms": {
-    "p50": 2419,
-    "p95": 3683
+    "p50": 2177,
+    "p95": 3487
    }
   },
   "chat_id_correction_x3": {
@@ -918,6 +1071,215 @@
     "he_unlabeled_id_then_card"
    ],
    "failure_mode": "bare ID+card answers: mini ignored the validation-guard note (EN: assumed ID-first; HE: stored ID only). Follow-up fixes (asked order in the inline note, order-mismatch rejection, guard round on GPT-4o) are mock-verified; live re-test pending approval."
+  },
+  "qa_broad_and_other_plan": {
+   "run_at": "2026-12-20T09:26:50Z",
+   "passed": 4,
+   "executed": 4,
+   "cases": [
+    {
+     "case": "he_broad_dental",
+     "kind": "broad",
+     "locale": "he",
+     "cited": 6,
+     "services_in_category": 6,
+     "services_sent_to_model": 6,
+     "services_covered_in_answer": 6,
+     "passed": true,
+     "cited_out_of_scope": 0
+    },
+    {
+     "case": "en_broad_alternative",
+     "kind": "broad",
+     "locale": "en",
+     "cited": 6,
+     "services_in_category": 6,
+     "services_sent_to_model": 6,
+     "services_covered_in_answer": 6,
+     "passed": true,
+     "cited_out_of_scope": 0
+    },
+    {
+     "case": "he_other_tier_root_canal",
+     "kind": "other_plan",
+     "locale": "he",
+     "cited": 1,
+     "names_own_hmo": true,
+     "names_own_tier": true,
+     "gives_own_benefit": true,
+     "leaks_other_plan_number": false,
+     "passed": true,
+     "cited_out_of_scope": 0
+    },
+    {
+     "case": "en_other_hmo_acupuncture",
+     "kind": "other_plan",
+     "locale": "en",
+     "cited": 1,
+     "names_own_hmo": true,
+     "names_own_tier": true,
+     "gives_own_benefit": true,
+     "leaks_other_plan_number": false,
+     "passed": true,
+     "cited_out_of_scope": 0
+    }
+   ],
+   "usage": {
+    "chat_calls": 7,
+    "embedding_calls": 4,
+    "input_tokens": 12434,
+    "output_tokens": 887,
+    "models": {
+     "embeddings": 4,
+     "mini": 4,
+     "full": 3
+    },
+    "escalations": 3
+   },
+   "recheck_broad_after_list_ordinal_fix": {
+    "run_at": "2026-12-20T09:28:03Z",
+    "passed": 2,
+    "executed": 2,
+    "usage": {
+     "chat_calls": 3,
+     "embedding_calls": 2,
+     "input_tokens": 5281,
+     "output_tokens": 596,
+     "models": {
+      "embeddings": 2,
+      "mini": 2,
+      "full": 1
+     },
+     "escalations": 1
+    }
+   },
+   "note": "4 cases, each once (HE+EN). 3 of the 4 first answers were rejected by the grounding check and re-answered on GPT-4o; after the list-ordinal fix 1 of the 2 re-checked broad questions still escalated."
+  },
+  "collection_model_comparison": {
+   "run_at": "2026-12-20T09:27:47Z",
+   "summary": {
+    "mini": {
+     "cases": 3,
+     "passed": 3,
+     "provider_calls": 9,
+     "calls_by_model": {
+      "mini": 7,
+      "full": 2
+     },
+     "escalations": 2,
+     "input_tokens": 21475,
+     "output_tokens": 410,
+     "median_latency_ms": 3199
+    },
+    "full": {
+     "cases": 3,
+     "passed": 3,
+     "provider_calls": 6,
+     "calls_by_model": {
+      "full": 6
+     },
+     "escalations": 0,
+     "input_tokens": 13650,
+     "output_tokens": 179,
+     "median_latency_ms": 2707
+    }
+   },
+   "stopped_early": "call cap: 15 used, next pair could exceed 20",
+   "cases": {
+    "mini": [
+     {
+      "case": "en_unlabeled_id_then_card",
+      "passed": true,
+      "provider_calls": 4,
+      "latency_ms": 5111,
+      "wrong_or_missing_fields": []
+     },
+     {
+      "case": "he_unlabeled_id_then_card",
+      "passed": true,
+      "provider_calls": 2,
+      "latency_ms": 1743,
+      "wrong_or_missing_fields": []
+     },
+     {
+      "case": "en_unlabeled_card_then_id",
+      "passed": true,
+      "provider_calls": 3,
+      "latency_ms": 3199,
+      "wrong_or_missing_fields": []
+     }
+    ],
+    "full": [
+     {
+      "case": "en_unlabeled_id_then_card",
+      "passed": true,
+      "provider_calls": 2,
+      "latency_ms": 2380,
+      "wrong_or_missing_fields": []
+     },
+     {
+      "case": "he_unlabeled_id_then_card",
+      "passed": true,
+      "provider_calls": 2,
+      "latency_ms": 2707,
+      "wrong_or_missing_fields": []
+     },
+     {
+      "case": "en_unlabeled_card_then_id",
+      "passed": true,
+      "provider_calls": 2,
+      "latency_ms": 4099,
+      "wrong_or_missing_fields": []
+     }
+    ]
+   },
+   "note": "unlabelled ID/card answers, 3 scenarios, each once per model (4th scenario skipped by the call cap). Decision: collection defaults to GPT-4o."
+  },
+  "ocr_high_resolution": {
+   "totals": {
+    "standard": {
+     "readable": 158,
+     "text_fields": 163
+    },
+    "high_resolution": {
+     "readable": 162,
+     "text_fields": 163
+    }
+   },
+   "billed_ocr_calls": 6,
+   "documents": [
+    {
+     "document": "283_ex1.pdf",
+     "standard": "26/27",
+     "high_resolution": "27/27"
+    },
+    {
+     "document": "283_ex2.pdf",
+     "standard": "26/27",
+     "high_resolution": "27/27"
+    },
+    {
+     "document": "283_ex3.pdf",
+     "standard": "27/29",
+     "high_resolution": "29/29"
+    },
+    {
+     "document": "syn_he_full.jpg",
+     "standard": "28/29",
+     "high_resolution": "28/29"
+    },
+    {
+     "document": "syn_en_full.jpg",
+     "standard": "24/24",
+     "high_resolution": "24/24"
+    },
+    {
+     "document": "unseen_he_full.jpg",
+     "standard": "27/27",
+     "high_resolution": "27/27"
+    }
+   ],
+   "method": "ground-truth text values readable in the OCR output (checkbox fields excluded); no LLM involved"
   }
  },
  "round5_budget": {
@@ -963,5 +1325,24 @@
    "output": 1671
   },
   "cost": "unknown (unit prices not verified)"
+ },
+ "round10_budget": {
+  "approved_model_calls": 50,
+  "ledger_counted": 48,
+  "approved_ocr_calls": 6,
+  "ocr_calls": 6,
+  "by_purpose": {
+   "extraction_15_docs": 15,
+   "extraction_recheck_1_doc": 2,
+   "qa_plan_4_cases": 11,
+   "collection_model_comparison": 15,
+   "qa_recheck_2_cases": 5
+  },
+  "by_model": {
+   "gpt-4o": 29,
+   "gpt-4o-mini": 13,
+   "text-embedding-ada-002": 6
+  },
+  "rate_limited_retries": 0
  }
 }

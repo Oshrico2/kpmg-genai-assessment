@@ -40,12 +40,19 @@ def _cached(data: bytes) -> bool:
     return (OCR_CACHE / f"{hashlib.sha256(data).hexdigest()}.json").exists()
 
 
-async def _live_layout_cached(ocr, data: bytes):
-    """Reuse a previous live DI layout for the same bytes so strategy comparisons do not repeat billed OCR."""
+OCR_CACHE_HIGHRES = ROOT / "evals" / "private" / "ocr_cache_highres"  # ocrHighResolution reads (same policy)
+
+
+async def _live_layout_cached(ocr, data: bytes, prefer_highres: bool = False):
+    """Reuse a previous live DI layout for the same bytes so strategy comparisons do not repeat billed OCR.
+    ``prefer_highres``: use the cached high-resolution read of the document when one exists."""
     import hashlib
 
     from services.extraction.app.ocr.text_layer import layout_to_json, replay_layout_from_json
 
+    high = OCR_CACHE_HIGHRES / f"{hashlib.sha256(data).hexdigest()}.json"
+    if prefer_highres and high.exists():
+        return replay_layout_from_json(json.loads(high.read_text(encoding="utf-8"))), True
     path = OCR_CACHE / f"{hashlib.sha256(data).hexdigest()}.json"
     if path.exists():
         return replay_layout_from_json(json.loads(path.read_text(encoding="utf-8"))), True
@@ -124,7 +131,7 @@ async def run(args) -> dict:
         if args.live:
             if ocr_calls >= args.max_ocr and not _cached(data):
                 raise SystemExit(f"--max-ocr {args.max_ocr} reached; stopping safely (reports not written)")
-            layout, cached = await _live_layout_cached(ocr, data)
+            layout, cached = await _live_layout_cached(ocr, data, args.highres_cache)
             ocr_calls += 0 if cached else 1
         else:
             layout = await ocr.analyze(data, kind)
@@ -272,6 +279,11 @@ def main() -> None:
     ap.add_argument("--strategy", default="smart", choices=["smart", "mini_only", "full_only"])
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--max-ocr", type=int, default=0, help="hard cap on billed OCR calls in a live run")
+    ap.add_argument(
+        "--highres-cache",
+        action="store_true",
+        help="use the cached ocrHighResolution read of a document when available (no new OCR calls)",
+    )
     a = ap.parse_args()
     if a.live and not a.confirm_live:
         raise SystemExit(

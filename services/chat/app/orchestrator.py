@@ -61,11 +61,13 @@ from shared.privacy.vocabulary import FUNCTION_WORDS_EN, FUNCTION_WORDS_HE, MEDI
 
 logger = logging.getLogger("chat")
 PROMPTS = Path(__file__).parent / "prompts"
-COLLECT_PROMPT_VERSION = "collect_user_v4"
-QA_PROMPT_VERSION = "qa_v2"
+COLLECT_PROMPT_VERSION = "collect_user_v5"
+QA_PROMPT_VERSION = "qa_v3"
 MAX_COLLECT_ROUNDS = 4
 MAX_QA_ROUNDS = 2
+MAX_CATEGORY_SIBLINGS = 8
 NUM_RE = re.compile(r"\d+(?:[.,]\d+)?%?")
+LIST_ORDINAL_RE = re.compile(r"(?m)^[ \t]*\d{1,2}[.)][ \t]+")
 # a reference optionally followed by a digit-count unit ("[[D1_x]] digits", "[[D1_x]]-digit", "[[D1_x]] ספרות")
 RESTORE_RE = re.compile(
     TOKEN_RE.pattern + r"(?P<unit>(?:\s*[-‐־]\s*|\s+)(?:digits?|ספרות)(?![\w]))?", re.IGNORECASE
@@ -722,6 +724,9 @@ class ChatOrchestrator:
     # ------------------------------------------------------------------ entry point
     async def handle(self, req: ChatRequest) -> ChatResponse:
         events: list[PresentationEvent] = []
+        pv.STRICT_ID_CHECKSUM.set(
+            self.s.strict_id_checksum
+        )  # request-scoped (each request runs in its own context)
         state = self.normalize_state(req.state.model_copy(deep=True), events)
         locale = req.locale
         sources: list[SourceRef] = []
@@ -857,7 +862,9 @@ class ChatOrchestrator:
             if round_no >= MAX_COLLECT_ROUNDS and not guard_used:
                 break
             masked_known = self._remask(messages, refmap, state, masked_known, ctx)
-            route = RouteHint()
+            # CHAT_COLLECT_MODEL=full runs the whole collection on GPT-4o; "mini" starts on GPT-4o mini and
+            # escalates only after an objective failure (tool protocol error / unapplied explicit values)
+            route = RouteHint(strategy="full_only") if self.s.collect_model == "full" else RouteHint()
             if protocol_errors and not escalated:
                 route, escalated = RouteHint(escalate=True, escalation_reason="tool_protocol_error"), True
             elif guard_used and not guard_escalated and not escalated:
@@ -1152,6 +1159,14 @@ class ChatOrchestrator:
             for vec in emb.vectors
         ]
         hits = merge_hits(per_query, self.s.rag_top_k)
+        if hits and self.s.rag_expand_category:
+            # Complete the best hit's category for this plan (ranked by the primary query). Only when retrieval found
+            # evidence above the threshold - an off-topic question still gets no sources.
+            seen = {h.record["id"] for h in hits}
+            siblings = self.index.category_siblings(
+                emb.vectors[0], hmo=hmo, tier=tier, category=hits[0].record["category"]
+            )
+            hits += [h for h in siblings if h.record["id"] not in seen][:MAX_CATEGORY_SIBLINGS]
         self.metrics.record(
             "rag",
             rag_results=len(hits),
@@ -1221,7 +1236,9 @@ class ChatOrchestrator:
             return False
         if any(c not in allowed for c in cited):
             return False
-        numbers = {n.rstrip("%") for n in NUM_RE.findall(TOKEN_RE.sub(" ", answer))}
+        # list ordinals ("1. ...", "2) ...") are layout, not facts - only numbers inside the text must be grounded
+        body = LIST_ORDINAL_RE.sub("", TOKEN_RE.sub(" ", answer))
+        numbers = {n.rstrip("%") for n in NUM_RE.findall(body)}
         if numbers:
             if not cited:
                 return False

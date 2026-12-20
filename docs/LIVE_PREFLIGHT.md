@@ -1,6 +1,7 @@
-# Live Azure preflight — proposal (requires explicit owner approval)
+# Live Azure preflight
 
-No billed Azure call has been made by this project so far. Everything below is **opt-in** and capped.
+A bounded smoke test of the four Azure deployments. Everything below is **opt-in** and capped. (The project's own
+live evaluations are listed in [EVALUATION.md](EVALUATION.md).)
 
 ## Step 0 — config-only preflight (free, no network)
 

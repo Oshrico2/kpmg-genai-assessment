@@ -43,7 +43,13 @@ def build_ocr(s: ExtractionSettings):
             raise RuntimeError("live mode missing AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT / _API_KEY")
         from services.extraction.app.ocr.azure_di import AzureLayoutOCR
 
-        return AzureLayoutOCR(s.di_endpoint, s.di_key.get_secret_value(), s.di_model_id, s.di_api_version)
+        return AzureLayoutOCR(
+            s.di_endpoint,
+            s.di_key.get_secret_value(),
+            s.di_model_id,
+            s.di_api_version,
+            high_resolution=s.di_high_resolution,
+        )
     return MockOCR()
 
 
@@ -86,6 +92,7 @@ def create_app(
             "ocr": "azure-di" if live else "mock",
             "di_configured": bool(s.di_endpoint and s.di_key.get_secret_value()),
             "model_id": s.di_model_id,
+            "high_resolution": s.di_high_resolution,
             "prompt": PROMPT_VERSION,
             "limits": {"max_upload_mb": s.max_upload_mb, "max_pages": s.di_max_pages},
         }

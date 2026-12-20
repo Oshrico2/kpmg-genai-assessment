@@ -16,17 +16,42 @@ from services.extraction.app.validation import restore_with_evidence
 from shared.contracts.errors import ErrorCode, ServiceError
 from shared.contracts.extraction import CanonicalForm, FieldReport, FieldStatus, ValidationReport, get_leaf
 from shared.contracts.gateway import GatewayChatRequest, GatewayChatResponse, Message, Purpose, RouteHint
-from shared.forms.form283 import ANCHORS, DATE_FIELDS, _candidate, _find_label, _segments, output_json_schema
+from shared.forms.form283 import (
+    ANCHORS,
+    DATE_FIELDS,
+    _candidate,
+    _find_label,
+    _norm_label,
+    _segments,
+    output_json_schema,
+)
 from shared.gateway_client import GatewayClient
 from shared.observability.logging import log_event
 from shared.privacy import guard
-from shared.privacy.refs import RefKind, RefMap
+from shared.privacy.refs import TOKEN_RE, RefKind, RefMap
 from shared.privacy.vocabulary import get_vocabulary
 
 logger = logging.getLogger("extraction")
-PROMPT_VERSION = "extract_v2"
+PROMPT_VERSION = "extract_v3"
 DENSE_FORM_VALUE_SEGMENTS = -1  # was 15 (dense->4o); measured: mini escalated on 6/6 sparse forms
 PROMPT = (Path(__file__).parent / "prompts" / f"{PROMPT_VERSION}.md").read_text(encoding="utf-8")
+
+
+# Single-cell fields of the personal-details table: each value sits directly under its own printed column header.
+# (Free-text rows are excluded on purpose - their nearest label above is often the label of the previous row.)
+TABLE_FIELDS = (
+    "lastName",
+    "firstName",
+    "idNumber",
+    "address.street",
+    "address.houseNumber",
+    "address.entrance",
+    "address.apartment",
+    "address.city",
+    "address.postalCode",
+    "landlinePhone",
+    "mobilePhone",
+)
 
 
 @dataclass
@@ -35,6 +60,9 @@ class Attempt:
     data: dict[str, Any] | None
     reports: dict[str, FieldReport] | None
     schema_ok: bool
+    conflicts: list[tuple[str, str, str]] | None = (
+        None  # (field used, column header above the value, its field)
+    )
 
     def score(self) -> float:
         if not self.schema_ok or self.reports is None:
@@ -73,6 +101,31 @@ def unmapped_evidence(doc: SafeDocument, reports: dict[str, FieldReport]) -> lis
     return missing
 
 
+def _header_field(label: str) -> str | None:
+    """The table field whose printed column header is ``label`` ("מס׳ בית" -> address.houseNumber)."""
+    words = {_norm_label(w) for w in label.split()}
+    for path in TABLE_FIELDS:
+        if all(_norm_label(w) in words for w in ANCHORS[path][0].split()):
+            return path
+    return None
+
+
+def label_conflicts(doc: SafeDocument, proposed: dict[str, Any]) -> list[tuple[str, str, str]]:
+    """Table values the model mapped to a field although they are printed under ANOTHER field's column header
+    (e.g. the apartment number under "דירה" returned as the entrance). Geometry only; value-free."""
+    above = {tok: seg.near.get("above", "") for seg in doc.segments for tok in seg.refs}
+    out = []
+    for path in TABLE_FIELDS:
+        raw = get_leaf(proposed, path)
+        for m in TOKEN_RE.finditer(raw if isinstance(raw, str) else ""):
+            header = above.get(m.group(0), "")
+            owner = _header_field(header) if header else None
+            if owner and owner != path:
+                out.append((path, header, owner))
+                break
+    return out
+
+
 def _rejected(a: Attempt) -> int:
     return sum(r.status is FieldStatus.REJECTED_UNSUPPORTED for r in (a.reports or {}).values())
 
@@ -95,7 +148,9 @@ class Extractor:
         self.metrics = metrics
         self.strategy = strategy  # "smart" in production; mini_only / full_only for model-comparison evals
 
-    async def _attempt(self, doc: SafeDocument, refmap: RefMap, route: RouteHint) -> Attempt:
+    async def _attempt(
+        self, doc: SafeDocument, refmap: RefMap, route: RouteHint, note: str | None = None
+    ) -> Attempt:
         route = route.model_copy(update={"strategy": self.strategy})
         req = GatewayChatRequest(
             purpose=Purpose.EXTRACT,
@@ -103,7 +158,11 @@ class Extractor:
             route=route,
             max_output_tokens=1500,
             response_format=output_json_schema(),
-            messages=[Message(role="system", content=PROMPT), Message(role="user", content=doc.to_message())],
+            messages=[
+                Message(role="system", content=PROMPT),
+                Message(role="user", content=doc.to_message()),
+                *([Message(role="system", content=note)] if note else []),
+            ],
         )
         # Known-value check: all digit values; words only when rare (names, places). Common words such as "from"
         # also occur in the English prompt and would cause false blocks — they are masked regardless.
@@ -122,7 +181,7 @@ class Extractor:
         data, reports = restore_with_evidence(
             proposed, refmap, doc.checkboxes, doc.ref_confidence, doc.segment_words()
         )
-        return Attempt(resp, data, reports, schema_ok=True)
+        return Attempt(resp, data, reports, schema_ok=True, conflicts=label_conflicts(doc, proposed))
 
     async def extract(self, layout: Layout) -> tuple[dict[str, Any], ValidationReport, str]:
         refmap = RefMap()
@@ -155,6 +214,34 @@ class Extractor:
             except ServiceError as exc:
                 log_event(logger, "escalation_failed", logging.WARNING, error_code=exc.code.value)
         best = _select(attempts)
+        if best.schema_ok and best.conflicts and self.strategy == "smart":
+            # Deterministic cross-check: a table value was mapped to a field although it is printed under another
+            # field's column header. The model gets ONE corrective round with the exact finding (it still does the
+            # mapping); the attempt with fewer such conflicts is kept.
+            reason = "label_conflict"
+            note = (
+                "CHECK (code): your mapping contradicts the printed column headers. "
+                + " ".join(
+                    f'The value you returned in "{used}" is printed under the column header "{header}", which is '
+                    f'the header of "{owner}".'
+                    for used, header, owner in best.conflicts
+                )
+                + " Map every value of the personal-details table to the field of its own column header "
+                "(near_labels.above) and return the complete JSON object again."
+            )
+            try:
+                retry = await self._attempt(doc, refmap, RouteHint(complexity=complexity), note)  # type: ignore[arg-type]
+                attempts.append(retry)
+                if retry.schema_ok and len(retry.conflicts or []) < len(best.conflicts):
+                    best = retry
+            except ServiceError as exc:
+                log_event(logger, "label_conflict_retry_failed", logging.WARNING, error_code=exc.code.value)
+            for used, _header, _owner in best.conflicts or []:
+                if best.reports and get_leaf(best.data or {}, used):
+                    rep = best.reports[used]
+                    rep.warnings.append("label_mismatch")
+                    if rep.status is FieldStatus.EXTRACTED:
+                        rep.status = FieldStatus.EXTRACTED_WITH_WARNING
         if not best.schema_ok or best.data is None or best.reports is None:
             raise ServiceError(ErrorCode.PROVIDER_BAD_RESPONSE, "model output did not match the schema")
 

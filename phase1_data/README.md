@@ -1,12 +1,13 @@
-# phase1_data (local only)
+# phase1_data
 
-Place the original assignment files here (they are git-ignored because redistribution was not confirmed):
+The assignment's own files for Part 1, committed unchanged:
 
 ```
-phase1_data/283_raw.pdf
-phase1_data/283_ex1.pdf
-phase1_data/283_ex2.pdf
-phase1_data/283_ex3.pdf
+283_raw.pdf    blank National Insurance form 283
+283_ex1.pdf    filled example
+283_ex2.pdf    filled example
+283_ex3.pdf    filled example
 ```
 
-Source: `Home-Assignment-GenAI-KPMG-<sha>.zip` → `phase1_data/`. Synthetic, committable fixtures live in `evals/fixtures/`.
+Upload any of them on the *Document Extraction* page. Synthetic fixtures created for this project (with ground
+truth) live in `evals/fixtures/`.

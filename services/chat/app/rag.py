@@ -141,6 +141,23 @@ class KnowledgeIndex:
             hits.append(Hit(self.records[idx[i]], round(s, 4)))
         return hits
 
+    def category_siblings(self, query_vec: list[float], *, hmo: str, tier: str, category: str) -> list[Hit]:
+        """Every benefit record of one category for the user's HMO and tier, ranked by the same cosine score.
+
+        Each category holds only a handful of services per plan, so once retrieval has found the category the whole
+        of it fits into the context. A broad question ("which dental benefits do I have?") then gets a complete
+        answer instead of the top-K slice, and a follow-up about a neighbouring service is already covered. The
+        deterministic HMO/tier filter is unchanged - records of other plans can never be added here."""
+        q = np.asarray(query_vec, dtype=np.float32)
+        q = q / (np.linalg.norm(q) or 1.0)
+        idx = [
+            i
+            for i, r in enumerate(self.records)
+            if r["kind"] == "benefit" and r["category"] == category and r["hmo"] == hmo and r["tier"] == tier
+        ]
+        scored = [(float(self.vectors[i] @ q), self.records[i]) for i in idx]
+        return [Hit(r, round(sc, 4)) for sc, r in sorted(scored, key=lambda t: (-t[0], t[1]["id"]))]
+
 
 def load_index(directory: str | Path) -> KnowledgeIndex | None:
     try:

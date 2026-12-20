@@ -61,7 +61,18 @@ def is_label_word(word: str) -> bool:
     if len(w) == 1 and not w.isdigit():
         return True  # single letters/marks (ת. / ז. / ✗ / misread checkbox marks) carry no personal data
     labels = _norm_labels()
-    return w in labels or (("/" in w) and all(_norm_label(p) in labels for p in w.split("/") if p))
+    if w in labels or (("/" in w) and all(_norm_label(p) in labels for p in w.split("/") if p)):
+        return True
+    # OCR sometimes glues a printed mark to the label next to it ("חתימהX": the X that marks where to sign).
+    # A known label word (4+ letters) followed or preceded by at most two non-Hebrew, non-digit characters is still
+    # the printed label - it must not become a filled-in value.
+    for extra in (1, 2):
+        if len(w) - extra < 4:
+            break
+        for label, mark in ((w[:-extra], w[-extra:]), (w[extra:], w[:extra])):
+            if label in labels and not any(c.isdigit() or "\u0590" <= c <= "\u05ff" for c in mark):
+                return True
+    return False
 
 
 # Field anchors: (label phrase, where the filled value usually is relative to the label in this RTL form)
