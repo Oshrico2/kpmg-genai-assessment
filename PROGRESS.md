@@ -111,9 +111,14 @@ Since 2026-12-20 the 4 PDFs and 6 HTML files are committed unchanged in `phase1_
   the Evaluation Report page crash on context/manual/follow-up reports is fixed (page-render tests added).
   Not repeated live: the full chat suites on the new defaults; UI smoke test; Docker locally. Screenshots are older.
 
+- 2026-12-20 after round 10 (no Azure calls): unlabelled ID + card numbers are assigned by the ID check digit when
+  it gives evidence, otherwise by the asked order with a read-back, and `swap_id_and_card_numbers` fixes "the other
+  way round" (prompt `collect_user_v6`; mock-verified, not live-verified); Evaluation page fixes; new screenshots
+  (English UI in mock mode, dashboards with the final live figures); CI verifies Compose in the mock and in the
+  live configuration; `scripts/compare_extraction.py`. 365 tests + 7 E2E.
+
 ## CI
-Latest run on `main` (before round 10): lint-test ✅, e2e ✅, docker ✅ (GitHub Actions). Round 10 is committed
-locally and has not been pushed, so CI has not run on it yet.
+See the latest run on `main` in GitHub Actions (lint-test, e2e, docker).
 
 ## Next (needs a new approval)
 Repeat the collection, manual, context and follow-up suites on the final defaults (GPT-4o collection, 9-digit ID

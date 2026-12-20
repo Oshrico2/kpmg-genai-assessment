@@ -57,3 +57,6 @@ playwright-report/
 __MACOSX/
 .idea/
 .vscode/
+
+# ---- Owner's local manual-testing kit (expected values of the sample forms; kept out of git) ----
+manual_testing_kit/

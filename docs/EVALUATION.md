@@ -100,7 +100,7 @@ ungrounded numbers) — fixed; on re-check of the two broad questions one still 
 
 ### Offline verification after the round
 
-349 unit/integration tests and 7 browser tests pass; mock suites: collection 1.0, context 25/25, manual 12/12,
+365 unit/integration tests and 7 browser tests pass; mock suites: collection 1.0, context 25/25, manual 12/12,
 follow-up 22/22 on the real KB. The live code path was exercised through the service APIs by the runners above; a
 live smoke test through the browser UI was not repeated after the last changes.
 
@@ -115,8 +115,22 @@ live smoke test through the browser UI was not repeated after the last changes.
   (empty `API_KEY=` lines in `.env.example`, PDF document IDs). All commits use the repository's noreply identity.
 - **UI pages**: every page renders headlessly in English and Hebrew (`tests/integration/test_ui_pages.py`). This found
   and fixed a crash of the Evaluation Report page on the context / manual / follow-up report files.
-- The screenshots in `docs/screenshots/` are from rounds 3–6: synthetic data only, but they show the earlier Hebrew
-  default and the earlier figures.
+- **Screenshots** (`docs/screenshots/`, synthetic data only): `ui_*.png` show the current English-default UI in
+  **mock** mode (overview, extraction, chat review, chat answer); `dashboard_evaluation*.png` show the final live
+  figures of this round; `dashboard_observability.png` shows mock-mode traffic. `live_*.png` are the live UI smoke
+  test of round 3 (earlier Hebrew-default UI); no live screenshots were taken afterwards.
+
+### After the round, offline only (no Azure calls)
+
+- **Unlabelled ID + card numbers** (`tests/integration/test_chat_id_card_assignment.py`, mock model): the ID check
+  digit decides when exactly one of two bare numbers is a valid ID number (both question orders x both answer
+  orders); without that evidence the asked order is used and the reply reads the assignment back; "it's the other
+  way round" / "זה הפוך" swaps the stored numbers and refreshes the review; strict mode refuses a swap that would
+  store an invalid ID; no number ever reaches the model. Prompt `collect_user_v6` and the swap tool are **not
+  live-verified**.
+- Docker Compose is verified in CI in both configurations: mock (smoke requests through the stack) and the live
+  configuration from `.env.example` with placeholder credentials (start-up, readiness, live index mounted and
+  matching; no provider call).
 
 ## Follow-up and ambiguous Q&A questions (round 9 — context-aware retrieval, live-validated)
 

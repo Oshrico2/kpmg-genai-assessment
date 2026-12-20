@@ -25,7 +25,7 @@ Mock evidence is never counted as live model quality.
 | P2-04 | Gradio/Streamlit frontend | Streamlit app, 5 views | E2E; live UI smoke test (`docs/screenshots/live_*.png`) | pass |
 | P2-05 | Collection and Q&A phases | `orchestrator.py` phases collect→review→qa | `test_english_collection_review_confirm_and_qa`, E2E | pass |
 | P2-06 | Azure OpenAI Python client | Gateway adapter | live preflight | pass |
-| P2-07 | Separate prompts for collection and Q&A | `collect_user_v5.md`, `qa_v3.md` | prompt versions in requests/reports | pass |
+| P2-07 | Separate prompts for collection and Q&A | `collect_user_v6.md`, `qa_v3.md` | prompt versions in requests/reports | pass |
 | P2-08 | Use the phase2_data HTML files as KB | `knowledge/parser.py` (324 benefit records) | `test_real_kb_facts` (realdata), `test_synthetic_kb_structure` | pass |
 | P2-09 | Hebrew and English | bilingual UI/prompts/errors; RTL/LTR | HE/EN tests and E2E | pass |
 | P2-10 | Error handling & validation | typed error taxonomy, strict schemas, limits | `test_strict_request_validation`, gateway error tests | pass |
@@ -51,7 +51,7 @@ Mock evidence is never counted as live model quality.
 | 1 | Microservice architecture | 3 FastAPI services + UI, separate Dockerfiles/health, internal-only Gateway; `docs/ARCHITECTURE.md`; restart/replica tests |
 | 2 | Technical proficiency (Azure OpenAI, data processing) | native SDKs, structured outputs, tools, embeddings, DI layout normalization, HTML table parsing; live preflight |
 | 3 | Prompt engineering & LLM use | 3 versioned prompts, reference legend, tool design, routing/escalation, grounding check (`docs/AI_DESIGN.md`) |
-| 4 | Code quality & organization | typed contracts, ruff lint+format, 349 tests + 7 E2E, CI |
+| 4 | Code quality & organization | typed contracts, ruff lint+format, 365 tests + 7 E2E, CI |
 | 5 | User experience | bilingual RTL/LTR UI, review card, source chips, typed localized errors, E2E |
 | 6 | Performance & scalability | async, bounded concurrency, stateless replicas, 15-user parallel test, p50/p95 metrics |
 | 7 | Documentation | README + 10 docs incl. traceability, ADRs, demo guide |

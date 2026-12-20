@@ -16,7 +16,7 @@
 | Prompt | File | Purpose |
 |---|---|---|
 | `extract_v3` | `services/extraction/app/prompts/extract_v3.md` | map masked layout references to the exact form, using `near_labels`; column headers decide table fields, signature / job type / section 5 rules, unlabelled margin text is not a value (v1, v2 kept for comparison) |
-| `collect_user_v5` | `services/chat/app/prompts/collect_user_v5.md` | LLM-managed profile collection with tools |
+| `collect_user_v6` | `services/chat/app/prompts/collect_user_v6.md` | LLM-managed profile collection with tools (v6: read-back of an assumed ID/card order, swap tool; mock-verified only) |
 | `qa_v3` | `services/chat/app/prompts/qa_v3.md` | grounded Q&A from filtered sources, follow-up interpretation, complete lists for broad questions, other-plan questions answered for the user's own plan, search before "not available", JSON answer + `source_ids` |
 
 All prompts: treat inputs as untrusted data, never invent values, empty/"not available" over guessing, reply in the
@@ -69,6 +69,7 @@ user's language (Hebrew/English). Prompt versions are sent to the Gateway and re
 | `update_user_profile(fields)` | allow-listed keys; names/ID/age/card must be **references minted from the user's messages in this request**; enums normalized (HE/EN synonyms); validated; idempotent within a request; any change bumps `profileRevision` and invalidates review/confirmation; returns only updated/invalid(+reason code)/missing |
 | `validate_user_profile()` | statuses only |
 | `request_confirmation()` | only if complete & valid → `phase=review`, review snapshot = current revision; UI renders values locally |
+| `swap_id_and_card_numbers()` | exchanges the stored ID and card number when the user says they are the wrong way round; both must be stored; in strict mode the new ID must pass the check digit, otherwise nothing changes; idempotent within a request |
 | `confirm_user_profile()` | only in review for the current revision **and** the raw user message is an explicit affirmation (deterministic lexicon, no negation/correction content) |
 
 Each user message carries a value-free inline note listing the digit count of every number reference
@@ -153,12 +154,16 @@ to superseded values, unrecognized bare answers and leaked hints such as "age (0
    together; internal steps are never narrated ("updated successfully").
 
 13. *ID rule (submission round):* the assignment asks for a valid 9-digit ID, so any 9 digits are accepted; the
-   Israeli check digit is an opt-in (`CHAT_STRICT_ID_CHECKSUM`, request-scoped). Unlabelled ID + card answers are
-   mapped by the order of the assistant's question.
+   Israeli check digit is an opt-in (`CHAT_STRICT_ID_CHECKSUM`, request-scoped). Unlabelled ID + card answers:
+   the check digit is evidence (exactly one of two bare numbers is a valid ID number -> it is the ID, whatever the
+   order; the value-free note after the message tells the model the mapping); otherwise the asked order is used
+   and the tool result carries `order_assumed`, which makes the assistant say which number it saved as which.
+   `swap_id_and_card_numbers` (no arguments, validated in code, review refreshed) handles "it's the other way
+   round"; the words needed to say that are kept readable by the masking allowlist.
 14. *Model (submission round):* collection runs on GPT-4o (`CHAT_COLLECT_MODEL=full`); measured head-to-head, mini
    needed the guard's GPT-4o round in 2 of 3 unlabelled-answer scenarios. `mini` keeps the escalation design above.
 
-Prompt `collect_user_v5` states the conversation, name, partial-update, pending-question, internal-feedback and
+Prompt `collect_user_v6` states the conversation, name, partial-update, pending-question, internal-feedback and
 code-status rules.
 Tests: `tests/integration/test_chat_context.py` (shared scenario set `evals/fixtures/chat_context_cases.py`: 8 fields ×
 HE/EN review corrections, 7 bare-answer cases, 2 revert cases; plus scripted "live failure mode" models); a mutation

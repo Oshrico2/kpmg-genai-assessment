@@ -76,6 +76,20 @@ jobs:
           curl -fsS -X POST http://127.0.0.1:8002/v1/chat -H 'Content-Type: application/json' \
             -d '{"state":{},"message":"Hi, my name is Dana Cohen","locale":"en"}' | python -c "import json,sys; d=json.load(sys.stdin); assert d['mode']=='mock', d; print('chat ok')"
           curl -fsS -F file=@evals/fixtures/forms/syn_he_full.pdf http://127.0.0.1:8001/v1/extract | python -c "import json,sys; d=json.load(sys.stdin); assert len(d['data'])==19; print('extract ok')"
+      - name: Live configuration from .env.example with placeholder credentials (start-up only, no provider call)
+        run: |
+          docker compose down -v
+          sed -e 's#^AZURE_OPENAI_ENDPOINT=.*#AZURE_OPENAI_ENDPOINT=https://unit.openai.azure.com#' \
+              -e 's#^AZURE_OPENAI_API_KEY=.*#AZURE_OPENAI_API_KEY=placeholder-not-a-key#' \
+              -e 's#^AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT=.*#AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT=https://unit.cognitiveservices.azure.com#' \
+              -e 's#^AZURE_DOCUMENT_INTELLIGENCE_API_KEY=.*#AZURE_DOCUMENT_INTELLIGENCE_API_KEY=placeholder-not-a-key#' \
+              .env.example > .env
+          # the job-level AI_MODE=mock must not override the file: this step checks what a reviewer's .env produces
+          env -u AI_MODE -u ENABLE_LIVE_AZURE docker compose up -d --wait --wait-timeout 180
+          curl -fsS http://127.0.0.1:8002/ready | python -c "import json,sys; d=json.load(sys.stdin); assert d['status']=='ready' and d['gateway_mode']=='live' and d['index_matches_gateway'] is True and d['index']['embedding_mode']=='live', d; print('chat live config ok')"
+          curl -fsS http://127.0.0.1:8001/ready | python -c "import json,sys; d=json.load(sys.stdin); assert d['mode']=='live' and d['high_resolution'] is True and d['di_configured'] is True, d; print('extraction live config ok')"
+          curl -fsS http://127.0.0.1:8501/_stcore/health
+          rm -f .env
       - if: always()
         run: docker compose logs --no-color | tail -n 200
       - if: always()

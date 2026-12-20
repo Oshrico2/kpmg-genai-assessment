@@ -20,9 +20,14 @@
 - **Chat collection** now defaults to GPT-4o. The head-to-head covered 3 unlabelled-answer scenarios, each once per
   model; both stored every field, mini needed a GPT-4o rescue round in 2 of 3. The full collection, context and
   manual suites were last run live on GPT-4o mini (rounds 6–8) and were **not** repeated on GPT-4o or with the
-  9-digit ID rule; they pass in mock mode. With any 9 digits accepted as an ID, an unlabelled 9-digit number is
-  resolved by the order of the assistant's question, so an answer given in the opposite order is stored swapped
-  unless the user labels the numbers; the review step is where the user catches it.
+  9-digit ID rule; they pass in mock mode.
+- **Unlabelled ID + card numbers.** With any 9 digits accepted as an ID, two bare 9-digit numbers are assigned by
+  the ID check digit when exactly one of them is a valid ID number (always the case for a real ID next to a typical
+  card number); otherwise by the order the assistant asked, and the assistant reads the assignment back. "It's the
+  other way round" swaps them through a tool. All of this is verified offline (mock model, 16 tests); the new prompt
+  `collect_user_v6` and the swap tool have **not** been exercised by the live model - no Azure calls were approved
+  after they were written. Two made-up numbers that both fail (or both pass) the check digit still depend on the
+  read-back and the review card.
 - **Q&A:** broad-category and other-plan questions passed 4/4 (HE/EN, each once). 3 of those 4 first answers were
   rejected by the grounding check and answered by the escalation call; numbered lists were one cause (fixed), one of
   two re-checked questions still escalated. Answers were correct; the cost is one extra GPT-4o call.

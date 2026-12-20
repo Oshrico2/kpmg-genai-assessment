@@ -1,10 +1,10 @@
 {
  "suite": "chat",
- "run_at": "2026-12-20T09:21:13Z",
+ "run_at": "2026-12-20T10:00:03Z",
  "mode": "mock",
  "kb": "supplied (local)",
  "note": "MOCK run: deterministic mock LLM and lexical mock embeddings. Shows the method and protocol correctness (state machine, scope filters, privacy), NOT model quality.",
- "checkpoint": "evals/private/checkpoints/chat_mock_20261220T112113.jsonl",
+ "checkpoint": "evals/private/checkpoints/chat_mock_20261220T120003.jsonl",
  "followup": {
   "cases": [
    {
@@ -810,7 +810,7 @@
   },
   "note": "out_of_scope: no evidence borrowed from the previous topic; ambiguous: isolation only (clarifying_question is a heuristic); legacy = previous question prepended to questions under 6 words",
   "tokens_per_answered_question": {
-   "input": 1494,
+   "input": 1503,
    "output": 34,
    "chat_calls": 1.0,
    "embedding_calls": 1.0
@@ -830,7 +830,7 @@
   "followup_answer": {
    "chat_calls": 22,
    "embedding_calls": 22,
-   "input_tokens": 32877,
+   "input_tokens": 33063,
    "output_tokens": 740,
    "models": {
     "embeddings": 22,
@@ -839,5 +839,5 @@
    "escalations": 0
   }
  },
- "duration_s": 0.25
+ "duration_s": 0.27
 }

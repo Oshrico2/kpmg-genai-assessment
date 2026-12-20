@@ -133,21 +133,26 @@ Owner-approved, capped runs on the pre-provisioned Azure resources; details, met
 | Broad and other-plan questions (HE + EN, 4 cases, each once) | 4/4: every service of the category listed; other-plan questions answered for the user's own plan, no other-plan number |
 | Privacy | 0 identity values in the outgoing requests of the manual-testing replay (51 requests) |
 
+Screenshots: [docs/screenshots/](docs/screenshots/) — `ui_*.png` (current UI, mock mode), `dashboard_*.png`
+(final live figures), `live_*.png` (live smoke test of an earlier round).
+
 ## Assignment data
 
 `phase1_data/` (blank form 283 + three filled examples) and `phase2_data/` (six HTML knowledge-base files) are the
 assignment's own files, committed unchanged (byte-identical to the assignment archive) so that a fresh clone runs.
+They belong to the assignment's author and are included only so the submission can be reviewed and run.
 Synthetic test fixtures made for this project live in `evals/fixtures/`
 and `tests/fixtures/kb/`; ground-truth labels of the supplied examples stay local (`evals/private/`).
 
 ## Tests and evaluations
 
 ```bash
-make check        # ruff lint+format check + 349 offline unit/integration tests (no credentials)
+make check        # ruff lint+format check + 365 offline unit/integration tests (no credentials)
 make e2e          # 7 Playwright browser tests against locally started mock services (needs `playwright install chromium`)
 make evals        # offline mock evaluations -> evals/reports/
 python scripts/secret_scan.py --all   # secrets / sensitive-path scan
 python scripts/check_sanitized.py     # no personal values in metrics/reports; no supplied-form values in text files
+python scripts/compare_extraction.py EXPECTED.json ACTUAL.json   # field-by-field check of a downloaded result
 ```
 
 CI (GitHub Actions) runs lint, secret scan, tests, mock evals, `pip-audit`, browser E2E and a Docker Compose build +

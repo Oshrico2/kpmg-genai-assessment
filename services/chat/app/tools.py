@@ -53,6 +53,15 @@ REQUEST_CONFIRMATION_TOOL = ToolDef(
     description="When all fields are valid: ask the app to show the user a read-only summary for review.",
     parameters={"type": "object", "properties": {}, "additionalProperties": False},
 )
+SWAP_TOOL = ToolDef(
+    name="swap_id_and_card_numbers",
+    description=(
+        "Exchange the stored ID number and HMO card number. Call it when the user says the two numbers were saved "
+        "the wrong way round (e.g. 'it is the other way round', 'swap them', 'הפוך', 'תחליף ביניהם') without typing "
+        "the numbers again."
+    ),
+    parameters={"type": "object", "properties": {}, "additionalProperties": False},
+)
 CONFIRM_TOOL = ToolDef(
     name="confirm_user_profile",
     description="Call only when the user's latest message explicitly approves the summary they were shown.",
@@ -69,7 +78,7 @@ SEARCH_TOOL = ToolDef(
     },
 )
 
-COLLECT_TOOLS = [UPDATE_TOOL, VALIDATE_TOOL, REQUEST_CONFIRMATION_TOOL, CONFIRM_TOOL]
+COLLECT_TOOLS = [UPDATE_TOOL, VALIDATE_TOOL, SWAP_TOOL, REQUEST_CONFIRMATION_TOOL, CONFIRM_TOOL]
 QA_TOOLS = [SEARCH_TOOL]
 REF_FIELDS = {"firstName", "lastName", "idNumber", "age", "cardNumber"}
 DIGIT_FIELDS = {"idNumber", "age", "cardNumber"}
@@ -91,7 +100,10 @@ class TurnContext:
     reference_errors: int = 0  # objective "wrong reference" mistakes by the model (escalation signal)
     current_tokens: set[str] = field(default_factory=set)  # refs minted from the LATEST user message only
     profile_changed: bool = False  # any field updated during this request
-    order_map: dict[str, str] = field(default_factory=dict)  # bare 9-digit ref -> field, by the asked order
+    order_map: dict[str, str] = field(
+        default_factory=dict
+    )  # bare 9-digit ref -> field (check digit or asked order)
+    order_assumed: set[str] = field(default_factory=set)  # refs whose field rests on the asked order alone
 
 
 def parse_args(raw: str, allowed: set[str]) -> dict[str, Any]:
@@ -345,16 +357,62 @@ def execute_collect_tool(name: str, raw_args: str, ctx: TurnContext, sign_fn) ->
                 "user's latest message. Do not mention this to the user."
             )
         result.update(_status_payload(state.profile))
+        assumed = [
+            f
+            for f in ("idNumber", "cardNumber")
+            if f in updated and any(tok in str(fields.get(f, "")) for tok in ctx.order_assumed)
+        ]
+        if len(assumed) == 2:
+            result["order_assumed"] = assumed
+            result["order_assumed_note"] = (
+                "The two 9-digit numbers were given without labels and were stored in the order you asked for them. "
+                "Tell the user in one short sentence which number you saved as the ID number and which as the card "
+                "number (say 'the first' / 'the second', never a reference token) so they can say if it is the "
+                "other way round. If they say so, call swap_id_and_card_numbers."
+            )
         if invalid:
             result["note"] = (
                 "internal feedback: never show reference tokens, digit counts or reason codes to the user; "
-                "explain in plain words (ID: 9 digits with a valid check digit; card: 9 digits; age: 0-120)."
+                "explain in plain words (ID: exactly 9 digits; card: exactly 9 digits; age: 0-120; only for the "
+                "reason checksum_failed: the ID's check digit is not valid)."
             )
         return result
 
     if name == "validate_user_profile":
         parse_args(raw_args, set())
         return {"ok": True, **_status_payload(state.profile)}
+
+    if name == "swap_id_and_card_numbers":
+        parse_args(raw_args, set())
+        old_id, old_card = state.profile.idNumber, state.profile.cardNumber
+        if not (old_id and old_card):
+            return {
+                "ok": False,
+                "reason": "both_numbers_must_be_stored_first",
+                **_status_payload(state.profile),
+            }
+        if "swap" in ctx.applied_keys or old_id == old_card:  # idempotent within one request
+            return {"ok": True, "updated": [], **_status_payload(state.profile)}
+        new_id, new_card = pv.check_field("idNumber", old_card), pv.check_field("cardNumber", old_id)
+        if new_id.reason or new_card.reason:  # strict mode: the other number is not a valid ID number
+            return {
+                "ok": False,
+                "reason": "swapped_values_invalid",
+                "invalid": [
+                    {"field": f, "reason": c.reason}
+                    for f, c in (("idNumber", new_id), ("cardNumber", new_card))
+                    if c.reason
+                ],
+                "note": "nothing was changed; ask the user to type the correct number(s)",
+            }
+        state.profile = state.profile.model_copy(
+            update={"idNumber": new_id.value, "cardNumber": new_card.value}
+        )
+        state.profileRevision += 1
+        ctx.profile_changed = True
+        ctx.applied_keys.add("swap")
+        invalidate_review(state, ctx)
+        return {"ok": True, "updated": ["idNumber", "cardNumber"], **_status_payload(state.profile)}
 
     if name == "request_confirmation":
         parse_args(raw_args, set())

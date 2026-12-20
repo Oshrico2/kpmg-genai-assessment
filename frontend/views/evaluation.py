@@ -65,7 +65,11 @@ if SUMMARY.exists():
         attr = ex.get("error_attribution_per_field", {})
         st.dataframe(
             [
-                {"field": f, **c, "attribution": ", ".join(f"{k}:{n}" for k, n in attr.get(f, {}).items())}
+                {
+                    "field": f,
+                    **{k: c.get(k, 0) for k in ("wrong_value", "missed", "false_fill")},
+                    "attribution": ", ".join(f"{k}:{n}" for k, n in attr.get(f, {}).items()),
+                }
                 for f, c in sorted(ex["per_field_errors"].items())
             ],
             hide_index=True,

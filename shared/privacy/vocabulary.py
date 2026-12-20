@@ -30,6 +30,12 @@ CONVERSATION_TERMS = frozenset(
     סבבה אחלה מעולה בסדר יופי רבה נעים מאוד להכיר תודה תודות ומה ואתה ואת
     whats what's how's hows sup howdy morning afternoon evening good fine great well nice meet thanks doing today
     """.split()
+) | frozenset(
+    # "the two numbers are the wrong way round" must reach the model readable (inflected forms are not frequent words)
+    """
+    swap swapped swapping switched reversed reverse opposite backwards round mixed
+    הפוך הפוכים הפוכה ההפך להפך תחליף תחליפי להחליף החלפת התבלבלת התבלבלתי ביניהם
+    """.split()
 )
 
 FUNCTION_WORDS_EN = frozenset(

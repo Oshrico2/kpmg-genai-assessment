@@ -88,6 +88,13 @@ AFFIRM = {
 SMALL_TALK_RE = re.compile(r"מה\s+שלומ|מה\s+נשמע|how\s+are\s+you|how\s*'?s\s+it\s+going", re.IGNORECASE)
 
 
+SWAP_RE = re.compile(
+    r"other way (?:a)?round|swap(?:ped)? them|swap the (?:two )?numbers|reversed|mixed (?:them )?up"
+    r"|הפוך|להפך|תחליף ביניהם|החלפת ביניהם|להחליף ביניהם",
+    re.IGNORECASE,
+)
+
+
 def _context(messages: list[Message]) -> dict[str, Any]:
     for m in messages:
         if m.role == "system" and m.content and m.content.startswith("CONTEXT_JSON:"):
@@ -160,6 +167,12 @@ class MockProvider:
                 content=None, tool_calls=[_call("confirm_user_profile", {})], finish_reason="tool_calls"
             )
 
+        own = text.split("\n(references:", 1)[0]
+        if SWAP_RE.search(own) and not REF_RE.search(own):  # "it's the other way round" - no numbers retyped
+            return ChatResult(
+                content=None, tool_calls=[_call("swap_id_and_card_numbers", {})], finish_reason="tool_calls"
+            )
+
         fields = self._parse_fields(text, ctx)
         if fields:
             return ChatResult(
@@ -182,6 +195,11 @@ class MockProvider:
     def _parse_fields(self, text: str, ctx: dict[str, Any]) -> dict[str, str]:
         """Imitates a careful model: labelled values by their cue, unlabelled ones by the order of the question it
         asked (CONTEXT_JSON.awaiting_answer_for), then by which field is still missing."""
+        code_note = text.split("\n(references:", 1)[1] if "\n(references:" in text else ""
+        # mapping decided in code by the ID check digit ("[[D1_x]] is the idNumber, [[D2_x]] is the cardNumber")
+        by_check_digit = dict(
+            re.findall(r"(\[\[D\d+_[a-z0-9]{4}\]\]) is the (idNumber|cardNumber)", code_note)
+        )
         text = text.split("\n(references:", 1)[0]  # the value-free legend line is not user content
         legend = {h["ref"]: h for h in ctx.get("ref_legend", [])}
         status = ctx.get("field_status", {})
@@ -221,6 +239,9 @@ class MockProvider:
             for f in ("idNumber", "cardNumber")
             if status.get(f) != "valid" and f not in fields and f not in targets
         ]
+        if by_check_digit and set(by_check_digit) == set(bare_numbers):
+            fields.update({f: tok for tok, f in by_check_digit.items()})
+            bare_numbers = []
         for f, tok in zip(targets, bare_numbers, strict=False):
             fields[f] = tok
         if word_refs:
@@ -265,8 +286,15 @@ class MockProvider:
                     finish_reason="stop",
                 )
         for name, res in results:
-            if name in ("update_user_profile", "validate_user_profile"):
+            if name == "swap_id_and_card_numbers" and not res.get("ok"):
+                return ChatResult(content=_t(locale, "swap_failed"), finish_reason="stop")
+            if name in ("update_user_profile", "validate_user_profile", "swap_id_and_card_numbers"):
                 missing, invalid = res.get("missing", []), res.get("invalid", [])
+                if res.get("order_assumed") and (missing or invalid):
+                    return ChatResult(
+                        content=_t(locale, "order_assumed") + " " + self._ask(missing, invalid, locale),
+                        finish_reason="stop",
+                    )
                 if not missing and not invalid:
                     return ChatResult(
                         content=None,
@@ -374,6 +402,9 @@ _TEXT = {
         "invalid": "Some details look invalid: ",
         "missing": "Could you please tell me your ",
         "generic": "How can I help you?",
+        "order_assumed": "I saved the first number as your ID number and the second as your card number - tell me "
+        "if it is the other way round.",
+        "swap_failed": "I could not swap the two numbers. Please type the correct ID number and card number.",
         "no_info": "I could not find information about this in the knowledge base for your HMO and tier.",
         "qa_prefix": "[mock] According to the knowledge base for your plan —",
     },
@@ -384,6 +415,8 @@ _TEXT = {
         "invalid": "חלק מהפרטים אינם תקינים: ",
         "missing": "אפשר בבקשה את ",
         "generic": "איך אפשר לעזור?",
+        "order_assumed": "רשמתי את המספר הראשון כתעודת הזהות ואת השני כמספר הכרטיס - אם זה הפוך, אמרו לי.",
+        "swap_failed": "לא הצלחתי להחליף בין המספרים. אנא כתבו את מספר תעודת הזהות ומספר הכרטיס הנכונים.",
         "no_info": "לא מצאתי מידע על כך בבסיס הידע עבור הקופה והמסלול שלך.",
         "qa_prefix": "[mock] לפי בסיס הידע עבור המסלול שלך —",
     },

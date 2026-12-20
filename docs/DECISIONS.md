@@ -64,8 +64,11 @@ the HTML files and `make index-live` rebuilds it. Ground-truth labels of the sup
 
 **ADR-M: "Valid 9-digit ID" means nine digits.** The assignment's wording and its own sample forms (which carry IDs
 that are not valid Israeli IDs) call for accepting any 9 digits. The Israeli check digit is an opt-in
-(`CHAT_STRICT_ID_CHECKSUM=true`). Consequence: an unlabelled 9-digit number can be the ID or the card, so it is
-mapped by the order of the assistant's question, or the user is asked.
+(`CHAT_STRICT_ID_CHECKSUM=true`). Consequence: an unlabelled 9-digit number can be the ID or the card. The check
+digit is therefore used as *evidence* instead of a gate: of two bare numbers, the one that is a valid ID number is
+the ID whatever the order. Without that evidence the asked order is used, the tool result makes the assistant read
+the assignment back, and `swap_id_and_card_numbers` lets the user fix it with "it's the other way round". A single
+bare number with both fields open is never guessed - the user is asked.
 
 **ADR-N: High-resolution OCR on, with a fallback.** Measured at OCR level on 6 documents: with `ocrHighResolution`
 every text value of the three supplied sample PDFs is readable (83/83 vs 79/83 - the four misses were phone numbers

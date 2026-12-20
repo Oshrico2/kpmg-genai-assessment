@@ -49,6 +49,7 @@ from shared.observability.context import current_request_id
 from shared.observability.logging import log_event
 from shared.observability.metrics import MetricsStore
 from shared.privacy import guard
+from shared.privacy.israeli_id import is_valid_israeli_id
 from shared.privacy.refs import TOKEN_RE, RefMap, UnknownRefError
 from shared.privacy.text_sanitizer import (
     ASSISTANT_COLLECT_POLICY,
@@ -61,7 +62,7 @@ from shared.privacy.vocabulary import FUNCTION_WORDS_EN, FUNCTION_WORDS_HE, MEDI
 
 logger = logging.getLogger("chat")
 PROMPTS = Path(__file__).parent / "prompts"
-COLLECT_PROMPT_VERSION = "collect_user_v5"
+COLLECT_PROMPT_VERSION = "collect_user_v6"
 QA_PROMPT_VERSION = "qa_v3"
 MAX_COLLECT_ROUNDS = 4
 MAX_QA_ROUNDS = 2
@@ -275,6 +276,7 @@ def unapplied_user_values(
     pending: list[str] | None = None,
     order_map: dict[str, str] | None = None,
     baseline: Profile | None = None,
+    order_assumed: set[str] | None = None,
 ) -> str | None:
     """Deterministic validation after a collection turn.
 
@@ -435,8 +437,32 @@ def unapplied_user_values(
     status = pv.field_status(base)
     p9 = [f for f in pending if f in ("idNumber", "cardNumber") and f not in found]
     pairs = list(zip(p9, unlabelled9, strict=False)) if unlabelled9 and len(unlabelled9) == len(p9) else []
-    # all-or-nothing: if any value fails its field's validation (e.g. the user answered in a different order and the
-    # "ID" fails its checksum), the order is not trustworthy -> leave it to the model
+    by_order = bool(pairs) and len(pairs) == 2
+    # Two unlabelled 9-digit numbers for the ID and the card. Any 9 digits are accepted as an ID, so the order of the
+    # answer is only an assumption - but the Israeli check digit is real evidence: when exactly one of the two numbers
+    # is a valid ID number, that one is the ID whatever the order (a real ID always passes; a card number passes by
+    # chance only 1 time in 10). Without such evidence the asked order is used and flagged, so the assistant reads
+    # the assignment back to the user; if the assistant did not ask for both, the user is asked which is which.
+    open9 = [f for f in ("idNumber", "cardNumber") if status[f] != "valid" and f not in found]
+    both_wanted = set(p9) == {"idNumber", "cardNumber"} or (
+        not p9 and state.phase == "collect" and len(open9) == 2
+    )
+    if len(unlabelled9) == 2 and both_wanted:
+        checks = [
+            is_valid_israeli_id("".join(c for c in refmap.get(t).original if c.isdigit()))
+            for t in unlabelled9
+        ]
+        if sum(checks) == 1:
+            id_tok = unlabelled9[checks.index(True)]
+            card_tok = unlabelled9[checks.index(False)]
+            pairs, by_order = [("idNumber", id_tok), ("cardNumber", card_tok)], False
+        elif not p9:
+            pairs = []
+            ambiguous9.extend(unlabelled9)
+            if order_assumed is not None:  # if the model stores them anyway, it must read the assignment back
+                order_assumed.update(unlabelled9)
+    # all-or-nothing: if any value fails its field's validation (strict mode: the user answered in a different order
+    # and the "ID" fails its checksum), the order is not trustworthy -> leave it to the model
     if pairs and all(
         pv.check_field(f, "".join(c for c in refmap.get(tok).original if c.isdigit())).reason is None
         for f, tok in pairs
@@ -445,6 +471,8 @@ def unapplied_user_values(
             found.setdefault(f, set()).add(tok)
             if order_map is not None:
                 order_map[tok] = f
+            if by_order and order_assumed is not None:
+                order_assumed.add(tok)
     elif len(unlabelled9) == 1 and not p9 and state.phase == "collect":
         digits = "".join(c for c in refmap.get(unlabelled9[0]).original if c.isdigit())
         gaps = [f for f in ("idNumber", "cardNumber") if status[f] != "valid" and f not in found]
@@ -533,7 +561,12 @@ unapplied_labeled_identifiers = unapplied_user_values  # backwards-compatible na
 
 
 def _with_inline_legend(
-    text: str, refmap: RefMap, asked: list[str] | None = None, missing: list[str] | None = None
+    text: str,
+    refmap: RefMap,
+    asked: list[str] | None = None,
+    missing: list[str] | None = None,
+    id_card: dict[str, str] | None = None,
+    assumed: bool = False,
 ) -> str:
     """Append a value-free note right after the message: which digit references have how many digits, and (latest
     message only) which fields the assistant's previous question asked for, in order, and which fields are still
@@ -548,6 +581,13 @@ def _with_inline_legend(
         extra.append(f"your previous question asked for, in order: {', '.join(asked)}")
     if missing is not None:
         extra.append(f"fields still missing before this message: {', '.join(missing) or 'none'}")
+    if id_card and not assumed:
+        # value-free: which bare 9-digit reference is which, decided in code by the ID check digit
+        mapping = ", ".join(f"{tok} is the {f}" for tok, f in id_card.items())
+        extra.append(
+            f"checked in code by the ID check digit: {mapping} - use exactly this mapping even if it differs from "
+            "the order you asked"
+        )
     if not notes and not extra:
         return text
     return text + f"\n(references: {', '.join(notes) or 'none'}{''.join('; ' + e for e in extra)})"
@@ -823,12 +863,16 @@ class ChatOrchestrator:
         pending = pending_fields(state)
         status_now = pv.field_status(state.profile)
         missing_now = [f for f in pv.FIELDS if status_now[f] != "valid"] if state.phase == "collect" else None
-        current = _with_inline_legend(current, refmap, pending, missing_now)
+        order_map: dict[str, str] = {}
+        order_assumed: set[str] = set()
+        baseline = state.profile.model_copy()
+        # bare answers -> asked fields; bare ID + card numbers by the ID check digit, else by the asked order
+        unapplied_user_values(current, refmap, state, pending, order_map, order_assumed=order_assumed)
+        current = _with_inline_legend(
+            current, refmap, pending, missing_now, id_card=order_map, assumed=bool(order_assumed)
+        )
 
         current_tokens = {m.group(0) for m in TOKEN_RE.finditer(current)}
-        order_map: dict[str, str] = {}
-        baseline = state.profile.model_copy()
-        unapplied_user_values(current, refmap, state, pending, order_map)  # bare answers -> asked fields
         ctx = TurnContext(
             state=state,
             refmap=refmap,
@@ -837,6 +881,7 @@ class ChatOrchestrator:
             events=events,
             current_tokens=current_tokens,
             order_map=order_map,
+            order_assumed=order_assumed,
         )
         context = {
             "phase": state.phase,

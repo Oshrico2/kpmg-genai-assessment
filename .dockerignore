@@ -15,3 +15,4 @@ evals/reports/live/
 .idea/
 .pytest_cache/
 .ruff_cache/
+manual_testing_kit/

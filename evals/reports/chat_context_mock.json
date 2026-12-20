@@ -1,10 +1,10 @@
 {
  "suite": "chat",
- "run_at": "2026-12-20T09:21:08Z",
+ "run_at": "2026-12-20T10:00:01Z",
  "mode": "mock",
  "kb": "supplied (local)",
  "note": "MOCK run: deterministic mock LLM and lexical mock embeddings. Shows the method and protocol correctness (state machine, scope filters, privacy), NOT model quality.",
- "checkpoint": "evals/private/checkpoints/chat_mock_20261220T112108.jsonl",
+ "checkpoint": "evals/private/checkpoints/chat_mock_20261220T120001.jsonl",
  "context": {
   "cases": [
    {
@@ -332,10 +332,10 @@
   "context": {
    "chat_calls": 74,
    "embedding_calls": 0,
-   "input_tokens": 147126,
+   "input_tokens": 164606,
    "output_tokens": 1119,
    "models": {
-    "mini": 74
+    "full": 74
    },
    "escalations": 0
   }

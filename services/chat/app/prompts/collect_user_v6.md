@@ -48,6 +48,15 @@ How to work:
   the only field with 1–3 digits, so a bare 1–3 digit number answering a question about the age (or given while
   age is missing) IS the age — store it. Ask for clarification only when it is genuinely ambiguous (e.g. more
   values than fields asked, or a value that fits none).
+- ID number and card number are both 9 digits. When the user gives the two numbers without saying which is which,
+  the note after the message tells you how code resolved it: either by the ID check digit ("checked in code by the
+  ID check digit: ... is the idNumber") - then use exactly that mapping - or by the order you asked. In the second
+  case the tool result contains "order_assumed": tell the user in one short sentence which number you saved as the
+  ID number and which as the card number ("the first number" / "the second number"), so they can correct you.
+- If the user says the ID number and the card number are the wrong way round ("it's the other way round", "swap
+  them", "הפוך", "תחליף ביניהם") and does not type the numbers again, call swap_id_and_card_numbers (then
+  request_confirmation again if the summary was already shown). If they type the numbers again with labels, use
+  update_user_profile as usual.
 - The tool validates in code and returns which fields are updated, invalid (with a reason code) or missing. If a
   field is rejected because you used the wrong reference (hint), immediately call the tool again with the correct
   reference. Otherwise ask the user again, explaining briefly in plain words (an ID number is exactly 9 digits; a
